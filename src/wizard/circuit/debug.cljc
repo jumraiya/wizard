@@ -127,11 +127,10 @@
              (caudex.utils/circuit->map (assoc caudex-impl :circuit circuit))
                                         ;(throw (Exception. "asd"))
              (when (not= stream-data ref-data)
-               (prn (str "mismatch in " (dbsp/-get-id op) " " stream-data " " ref-data))
-               #_(throw
-                  (ex-info
-                   (str "mismatch in " (dbsp/-get-id op) " " stream-data " " ref-data)
-                   {:tx tx})))))
+               (throw
+                (ex-info
+                 (str "mismatch in " (dbsp/-get-id op) " " stream-data " " ref-data)
+                 {:tx tx})))))
          [caudex-impl c-state]
          #_[caudex-impl c-state]))
      [caudex-impl c-state]
@@ -140,163 +139,187 @@
 (comment
   (def circuit
     (c/build-circuit
-     '[:find ?a ?a-val ?m ?o ?p ?p-name ?p-type ?p-val-long ?p-val-string ?p-val-double
+     '[:find ?a-group ?a-m ?a-o ?a ?a-val ?seq ?p ?p-name ?p-type ?p-val-long ?p-val-string ?p-val-double ?p-parent
        :in $ %
        :where
-       [?a :action/measure ?m]
-       [?a :action/offset ?o]
-       [?a :action/value ?a-val]
-       [?a :action/seq ?seq]
-       [?seq :seq/active true]
-       (or-join [?seq ?a ?p ?p-type ?p-name ?p-val-long ?p-val-string ?p-val-double]
+       [?s :ui.selected/slot ?slot]
+       [?r :ui.ring/slots ?slot]
+       [?r :ui.ring/seq ?seq]
+       [?seq :seq/action-groups ?a-group]
+       [?a-group :action-group/measure ?a-m]
+       [?a-group :action-group/offset ?a-o]
+       (measure-within-display-range ?a-m)
+       (or-join [?a-group ?a-m ?a-o ?seq ?a ?a-val ?p ?p-parent ?p-type ?p-name ?p-val-long ?p-val-string ?p-val-double]
                 (and
-                 [?p :param/parent ?seq]
-                 [?p :param/name ?p-name]
-                 (not-join [?a ?p-name]
-                           [?p2 :param/name ?p-name]
-                           [?p2 :param/parent ?a])
-                 (param-val ?p ?p-type ?p-val-long ?p-val-string ?p-val-double))
+                 [?a :action/seq ?seq]
+                 [?a :action/value ?a-val]
+                 [?a :action/measure ?a-m]
+                 [?a :action/offset ?a-o]
+                 ;(action-with-parent ?a ?seq ?p ?p-parent ?p-type ?p-name ?p-val-long ?p-val-string ?p-val-double ?a-group)
+                 [(ground -1) ?p]
+                 [(ground :none) ?p-parent]
+                 [(ground :none) ?p-type]
+                 [(ground "") ?p-name]
+                 [(ground -1) ?p-val-long]
+                 [(ground "") ?p-val-string]
+                 [(ground -1) ?p-val-double])
                 (and
-                 [?p :param/parent ?a]
-                 [?p :param/name ?p-name]
-                 (param-val ?p ?p-type ?p-val-long ?p-val-string ?p-val-double))
-                (and
-                   (not-join [?a ?seq]
-                             (or-join [?a ?seq]
-                                      [?p3 :param/parent ?a]
-                                      [?p3 :param/parent ?seq]))
-                   [(ground -1) ?p]
-                   [(ground "") ?p-name]
-                   [(ground :none) ?p-type]
-                   [(ground -1) ?p-val-long]
-                   [(ground "") ?p-val-string]
-                   [(ground 0.0) ?p-val-double]))]
+                 (not-join [?seq ?a-m ?a-o]
+                           [?ac :action/seq ?seq]
+                           [?ac :action/measure ?a-m]
+                           [?ac :action/offset ?a-o])
+                 [(ground ?a-group) ?a-group]
+                 [(ground ?seq) ?seq]
+                 [(ground ?a-m) ?a-m]
+                 [(ground ?a-o) ?a-o]
+                 [(ground -1) ?a]
+                 [(ground "") ?a-val]
+                 [(ground -1) ?p]
+                 [(ground :none) ?p-parent]
+                 [(ground :none) ?p-type]
+                 [(ground "") ?p-name]
+                 [(ground -1) ?p-val-long]
+                 [(ground "") ?p-val-string]
+                 [(ground -1) ?p-val-double]))]
      '[[(param-val ?p ?p-type ?p-val-long ?p-val-string ?p-val-double)
-        [?p :param/value ?pv]
         [?p :param/type ?p-type]
-        (or-join [?p ?p-type ?pv ?p-val-long ?p-val-string ?p-val-double]
+        (or-join [?p ?p-type ?p-val-long ?p-val-string ?p-val-double]
                  (and
                   [(= ?p-type :long)]
-                  [?pv :param.value/long ?p-val-long]
+                  [?p :param/long-val ?p-val-long]
                   [(ground "") ?p-val-string]
                   [(ground 0.0) ?p-val-double])
                  (and
                   [(= ?p-type :string)]
-                  [?pv :param.value/string ?p-val-string]
+                  [?p :param/string-val ?p-val-string]
                   [(ground 0) ?p-val-long]
                   [(ground 0.0) ?p-val-double])
                  (and
                   [(= ?p-type :double)]
-                  [?pv :param.value/double ?p-val-double]
+                  [?p :param/double-val ?p-val-double]
                   [(ground 0) ?p-val-long]
-                  [(ground "") ?p-val-string]))]]))
-  #_(def tes
-      (v/query->view
-       [:find ?a ?a-val ?m ?o ?p ?p-name ?p-type ?p-val-long ?p-val-string ?p-val-double
-        :in $ %
-        :where
-        [?a :action/measure ?m]
-        [?a :action/offset ?o]
-        [?a :action/value ?a-val]
-        [?a :action/seq ?seq]
-        [?seq :seq/active true]
-        (or-join [?seq ?a ?p ?p-type ?p-name ?p-val-long ?p-val-string ?p-val-double]
+                  [(ground "") ?p-val-string]))]
+       [(action-with-parent ?a ?seq ?p ?p-parent ?p-type ?p-name ?p-val-long ?p-val-string ?p-val-double ?a-group)
+        (or-join [?seq ?a ?p ?p-parent ?p-type ?p-name ?p-val-long ?p-val-string ?p-val-double ?a-group]
                  (and
-                  [?p :param/parent ?seq]
+                  [?a :action/params ?p]
                   [?p :param/name ?p-name]
-                  (not-join [?p ?a ?p-name]
-                            [?p :param/name ?p-name]
-                            [?p :param/parent ?a])
+                  [(ground :action) ?p-parent]
                   (param-val ?p ?p-type ?p-val-long ?p-val-string ?p-val-double))
                  (and
-                  [?p :param/parent ?a]
+                  [?a-group :action-group/params ?p]
                   [?p :param/name ?p-name]
+                  [(ground :action-group) ?p-parent]
+                  (not-join [?a ?p-name]
+                            [?some :param/name ?p-name]
+                            [?a :action/params ?some])
                   (param-val ?p ?p-type ?p-val-long ?p-val-string ?p-val-double))
                  (and
-                  (not-join [?a ?seq]
-                            (or-join [?a ?seq]
-                                     [?p :param/parent ?a]
-                                     [?p :param/parent ?seq]))
+                  [?seq :seq/params ?p]
+                  [?p :param/name ?p-name]
+                  [(ground :seq) ?p-parent]
+                  (not-join [?a ?a-group ?p-name]
+                            (or-join [?a ?a-group ?p-name]
+                                     (and
+                                      [?a-group :action-group/params ?some]
+                                      [?some :param/name ?p-name])
+                                     (and
+                                      [?a :action/params ?some]
+                                      [?some :param/name ?p-name])))
+                  (param-val ?p ?p-type ?p-val-long ?p-val-string ?p-val-double))
+                 (and
+                  (not-join [?a ?seq ?a-group]
+                            (or-join [?a ?seq ?a-group]
+                                     [?a-group :action-group/params ?p]
+                                     [?a :action/params ?p]
+                                     [?seq :seq/params ?p]))
                   [(ground -1) ?p]
                   [(ground "") ?p-name]
                   [(ground :none) ?p-type]
+                  [(ground :none) ?p-parent]
                   [(ground -1) ?p-val-long]
                   [(ground "") ?p-val-string]
                   [(ground 0.0) ?p-val-double]))]
-       [[(param-val ?p ?p-type ?p-val-long ?p-val-string ?p-val-double)
-         [?p :param/value ?pv]
-         [?p :param/type ?p-type]
-         (or-join [?p ?p-type ?pv ?p-val-long ?p-val-string ?p-val-double]
-                  (and
-                   [(= ?p-type :long)]
-                   [?pv :param.value/long ?p-val-long]
-                   [(ground "") ?p-val-string]
-                   [(ground 0.0) ?p-val-double])
-                  (and
-                   [(= ?p-type :string)]
-                   [?pv :param.value/string ?p-val-string]
-                   [(ground 0) ?p-val-long]
-                   [(ground 0.0) ?p-val-double])
-                  (and
-                   [(= ?p-type :double)]
-                   [?pv :param.value/double ?p-val-double]
-                   [(ground 0) ?p-val-long]
-                   [(ground "") ?p-val-string]))]]))
+       [(measure-within-display-range ?m)
+        [?pl :db/ident :player]
+        [?pl :player/current-pos ?cur-pos]
+        [(first ?cur-pos) ?cur-measure]
+        [?pl :player/display-len ?display-len]
+        [(first ?display-len) ?display-m]
+        [(+ ?display-m ?cur-measure 1) ?limit-m]
+        [(>= ?m ?cur-measure)]
+        [(< ?m ?limit-m)]]
+       [(player-state ?p ?p-div ?p-len)
+        [?p :player/div ?p-div]
+        [?p :player/len ?p-len]]]))
 
-  (wizard.views/query->view
-   [:find ?slot ?ring ?num ?measure ?offset ?div ?len ?active
-    ?p-div ?p-len
-    :in $ %
-    :where
-    [?slot :ui.slot/ring ?ring]
-    [?slot :ui.slot/measure ?measure]
-    [?slot :ui.slot/offset ?offset]
-    [?ring :ui.ring/seq ?seq]
-    [?ring :ui.ring/num ?num]
-    [?seq :seq/active ?active]
-    [?seq :seq/div ?div]
-    [?seq :seq/len ?len]
-    (player-state ?p ?p-div ?p-len)]
-   [[(player-state ?p ?p-div ?p-len)
-     [?p :player/div ?p-div]
-     [?p :player/len ?p-len]]])
-                                        ;(def c-state (l.state/lmdb-state "/tmp/bench-test" circuit))
   (def c-state (state/atom-state circuit))
   (state/get-view c-state)
   ;; (spit "/tmp/circ.edn" (utils/circuit->edn circuit))
   ;; (def circuit (utils/edn->circuit (slurp "/tmp/circ.edn")))
   (def tx-data
-    [[[2 :seq/name "test-2" 536870914 true]
-      [2 :seq/div 3 536870914 true]
-      [2 :seq/len [1 0] 536870914 true]
-      [2 :seq/active true 536870914 true]]
-     #_[[3 :ui.ring/num 2 536870915 true]
-        [3 :ui.ring/seq 2 536870915 true]
-        [1 :player/div 4 536870915 false]
-        [1 :player/div 3 536870915 true]]
-     #_[[4 :ui.slot/ring 3 536870916 true]
-        [4 :ui.slot/offset 0 536870916 true]
-        [4 :ui.slot/measure 0 536870916 true]
-        [5 :ui.slot/ring 3 536870916 true]
-        [5 :ui.slot/offset 1 536870916 true]
-        [5 :ui.slot/measure 0 536870916 true]
-        [6 :ui.slot/ring 3 536870916 true]
-        [6 :ui.slot/offset 2 536870916 true]
-        [6 :ui.slot/measure 0 536870916 true]]
-     [[7 :action/measure 0 536870915 true]
-      [7 :action/offset 0 536870915 true]
-      [7 :action/seq 2 536870915 true]
-      [7 :action/value "A3" 536870915 true]]
-     [[8 :param/parent 2 536870916 true]
-      [8 :param/type :double 536870916 true]
-      [8 :param/value 9 536870916 true]
-      [8 :param/name "param" 536870916 true]
-      [9 :param.value/double 3.4 536870916 true]]
-     [[10 :param/parent 7 536870917 true]
-      [10 :param/type :double 536870917 true]
-      [10 :param/value 11 536870917 true]
-      [10 :param/name "param" 536870917 true]
-      [11 :param.value/double 2.4 536870917 true]]])
+    [[[1 :db/ident :player 536870913 true]
+      [1 :player/current-pos [0 0] 536870913 true]
+      [1 :player/display-len [1 0] 536870913 true]
+      [1 :player/div 3 536870914 true]
+      [1 :player/len [1 0] 536870913 true]
+      [2 :db/ident :ui/selected 536870913 true]
+      [2 :ui.selected/seq 3 536870914 true]
+      [2 :ui.selected/slot 9 536870916 true]
+      [3 :seq/action-groups 5 536870914 true]
+      [3 :seq/action-groups 6 536870914 true]
+      [3 :seq/action-groups 7 536870914 true]
+      [3 :seq/actions 11 536870915 true]
+      [3 :seq/active true 536870914 true]
+      [3 :seq/div 3 536870914 true]
+      [3 :seq/len [1 0] 536870914 true]
+      [3 :seq/name "test-2" 536870914 true]
+      [3 :seq/ui-ring 4 536870914 true]
+      [4 :ui.ring/num 2 536870914 true]
+      [4 :ui.ring/seq 3 536870914 true]
+      [4 :ui.ring/slots 8 536870914 true]
+      [4 :ui.ring/slots 9 536870914 true]
+      [4 :ui.ring/slots 10 536870914 true]
+      [5 :action-group/measure 0 536870914 true]
+      [5 :action-group/offset 0 536870914 true]
+      [6 :action-group/measure 0 536870914 true]
+      [6 :action-group/offset 1 536870914 true]
+      [7 :action-group/measure 0 536870914 true]
+      [7 :action-group/offset 2 536870914 true]
+      [8 :ui.slot/measure 0 536870914 true]
+      [8 :ui.slot/offset 0 536870914 true]
+      [8 :ui.slot/ring 4 536870914 true]
+      [9 :ui.slot/measure 0 536870914 true]
+      [9 :ui.slot/offset 1 536870914 true]
+      [9 :ui.slot/ring 4 536870914 true]
+      [10 :ui.slot/measure 0 536870914 true]
+      [10 :ui.slot/offset 2 536870914 true]
+      [10 :ui.slot/ring 4 536870914 true]
+      [11 :action/measure 0 536870915 true]
+      [11 :action/offset 1 536870915 true]
+      [11 :action/params 12 536870915 true]
+      [11 :action/params 13 536870915 true]
+      [11 :action/params 14 536870915 true]
+      [11 :action/seq 3 536870915 true]
+      [11 :action/value "A5" 536870915 true]
+      [12 :param/name "interpreter" 536870915 true]
+      [12 :param/name+parent [11 "interpreter"] 536870915 true]
+      [12 :param/parent 11 536870915 true]
+      [12 :param/string-val "note" 536870915 true]
+      [12 :param/type :string 536870915 true]
+      [12 :param/value "interpreter-val" 536870915 true]
+      [13 :param/name "synth" 536870915 true]
+      [13 :param/name+parent [11 "synth"] 536870915 true]
+      [13 :param/parent 11 536870915 true]
+      [13 :param/string-val "sin" 536870915 true]
+      [13 :param/type :string 536870915 true]
+      [13 :param/value "synth-val" 536870915 true]
+      [14 :param/double-val 0.4 536870915 true]
+      [14 :param/name "amp" 536870915 true]
+      [14 :param/name+parent [11 "amp"] 536870915 true]
+      [14 :param/parent 11 536870915 true]
+      [14 :param/type :double 536870915 true]
+      [14 :param/value "amp-val" 536870915 true]]])
   (let [caudex-impl (c.impl/reify-circuit circuit)
         inline-impl (impl-inline/reify-circuit wizard.circuit.debug/circuit)
         ;; caudex-impl (c.impl/reify-circuit (:circuit tes))
@@ -311,80 +334,9 @@
   (d/create-database "datomic:mem://hello")
   (def conn (d/connect "datomic:mem://hello"))
 
-  @(d/transact
-    conn
-    [{:db/ident :action/value :db/valueType :db.type/string :db/cardinality :db.cardinality/one}
-     {:db/ident :action/measure :db/valueType :db.type/long :db/cardinality :db.cardinality/one}
-     {:db/ident :action/offset :db/valueType :db.type/long :db/cardinality :db.cardinality/one}
-     {:db/ident :action/seq :db/valueType :db.type/ref :db/cardinality :db.cardinality/one}
-     {:db/ident :param/name :db/valueType :db.type/string :db/cardinality :db.cardinality/one}
-     {:db/ident :param/value :db/valueType :db.type/ref :db/cardinality :db.cardinality/one}
-     {:db/ident :param/type :db/valueType :db.type/keyword :db/cardinality :db.cardinality/one} ;; :long | :double | :string
-     {:db/ident :param/parent :db/valueType :db.type/ref :db/cardinality :db.cardinality/one}
-     {:db/ident :param.value/string :db/valueType :db.type/string :db/cardinality :db.cardinality/one}
-     {:db/ident :param.value/long :db/valueType :db.type/long :db/cardinality :db.cardinality/one}
-     {:db/ident :param.value/double :db/valueType :db.type/double :db/cardinality :db.cardinality/one}
-     {:db/ident :seq/name :db/valueType :db.type/string :db/cardinality :db.cardinality/one}
-     {:db/ident :seq/div :db/valueType :db.type/long :db/cardinality :db.cardinality/one}
-     {:db/ident :seq/len :db/valueType :db.type/tuple :db/tupleType :db.type/long :db/cardinality :db.cardinality/one}
-     {:db/ident :seq/active :db/valueType :db.type/boolean :db/cardinality :db.cardinality/one}])
-
   (def conn (d/create-conn))
   (doseq [t tx-data]
     (d/transact conn (mapv #(into [:db/add] (take 3 %)) t)))
-
-  (d/q
-   '[:find ?a ?a-val ?m ?o ?p ?p-name ?p-type ?p-val-long ?p-val-string ?p-val-double
-     :in $ %
-     :where
-     [?a :action/measure ?m]
-     [?a :action/offset ?o]
-     [?a :action/value ?a-val]
-     [?a :action/seq ?seq]
-     [?seq :seq/active true]
-     (or-join [?seq ?a ?p ?p-type ?p-name ?p-val-long ?p-val-string ?p-val-double]
-              (and
-               [?p :param/parent ?seq]
-               [?p :param/name ?p-name]
-               (not-join [?a ?p-name]
-                         [?p' :param/name ?p-name]
-                         [?p' :param/parent ?a])
-               (param-val ?p ?p-type ?p-val-long ?p-val-string ?p-val-double))
-              (and
-               [?p :param/parent ?a]
-               [?p :param/name ?p-name]
-               (param-val ?p ?p-type ?p-val-long ?p-val-string ?p-val-double))
-              (and
-                 (not-join [?a ?seq]
-                           (or-join [?a ?seq]
-                                    [?p2 :param/parent ?a]
-                                    [?p2 :param/parent ?seq]))
-                 [(ground -1) ?p]
-                 [(ground "") ?p-name]
-                 [(ground :none) ?p-type]
-                 [(ground -1) ?p-val-long]
-                 [(ground "") ?p-val-string]
-                 [(ground 0.0) ?p-val-double]))]
-   (d/db conn)
-   '[[(param-val ?p ?p-type ?p-val-long ?p-val-string ?p-val-double)
-      [?p :param/value ?pv]
-      [?p :param/type ?p-type]
-      (or-join [?p ?p-type ?pv ?p-val-long ?p-val-string ?p-val-double]
-               (and
-                [(= ?p-type :long)]
-                [?pv :param.value/long ?p-val-long]
-                [(ground "") ?p-val-string]
-                [(ground 0.0) ?p-val-double])
-               (and
-                [(= ?p-type :string)]
-                [?pv :param.value/string ?p-val-string]
-                [(ground 0) ?p-val-long]
-                [(ground 0.0) ?p-val-double])
-               (and
-                [(= ?p-type :double)]
-                [?pv :param.value/double ?p-val-double]
-                [(ground 0) ?p-val-long]
-                [(ground "") ?p-val-string]))]])
 
   (def op (some #(when (= 'input-17094 (dbsp/-get-id %)) %) (g/nodes circuit)))
 
