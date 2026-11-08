@@ -89,6 +89,40 @@
      change-sets)))
 
 
+(defn- transact* [tx data-source]
+  (loop [db (d.src/get-db data-source) tx tx total-tx tx views-fired #{}]
+    (let [{:keys [tx-data db-after]} (d.src/with data-source db tx)
+          [new-tx new-views-fired] (process-tx tx-data views-fired)
+          already-fired (set/intersection views-fired new-views-fired)]
+      (assert (empty? already-fired) (str "Views fired more than once!" already-fired))
+      (if (seq new-tx)
+        (recur db-after
+               new-tx
+               (into total-tx new-tx)
+               (into views-fired new-views-fired))
+        total-tx))))
+
+(defn transact
+  ([tx]
+   (transact tx @data-source))
+  ([tx data-source]
+   (assert (some? data-source) "No data source set!")
+   (doseq [[_ {:keys [state]}] @circuits]
+     (c.state/start-checkpoint! state))
+   (try
+     (d.src/transact data-source (transact* tx data-source))
+     (catch #?(:clj Exception :cljs js/Error) e
+       (prn "rolling back circuits")
+       (doseq [[_ {:keys [state]}] @circuits]
+         (c.state/rollback-to-checkpoint! state))
+       (prn "rolled back")
+       (throw e))
+     (finally
+       (doseq [[_ {:keys [state]}] @circuits]
+         (c.state/stop-checkpoint! state)
+         (c.state/cleanup-checkpoint! state))))))
+
+
 (defn set-data-source!
   [source]
   (reset! data-source source))
@@ -199,38 +233,6 @@
                     :cljs (c.state/atom-state circuit)))]
     (swap! circuits assoc id {:circuit circuit-fn :state c-state})
     (swap! subscriptions assoc id [])))
-
-
-(defn- transact* [tx]
-  (loop [db (d.src/get-db @data-source) tx tx total-tx tx views-fired #{}]
-    (let [{:keys [tx-data db-after]} (d.src/with @data-source db tx)
-          [new-tx new-views-fired] (process-tx tx-data views-fired)
-          already-fired (set/intersection views-fired new-views-fired)]
-      (assert (empty? already-fired) (str "Views fired more than once!" already-fired))
-      (if (seq new-tx)
-        (recur db-after
-               new-tx
-               (into total-tx new-tx)
-               (into views-fired new-views-fired))
-        total-tx))))
-
-
-(defn transact [tx]
-  (assert (some? @data-source) "No data source set!")
-  (doseq [[_ {:keys [state]}] @circuits]
-    (c.state/start-checkpoint! state))
-  (try
-    (d.src/transact @data-source (transact* tx))
-    (catch #?(:clj Exception :cljs js/Error) e
-      (prn "rolling back circuits")
-      (doseq [[_ {:keys [state]}] @circuits]
-        (c.state/rollback-to-checkpoint! state))
-      (prn "rolled back")
-      (throw e))
-    (finally
-      (doseq [[_ {:keys [state]}] @circuits]
-        (c.state/stop-checkpoint! state)
-        (c.state/cleanup-checkpoint! state)))))
 
 
 (defn get-view
@@ -397,6 +399,16 @@
       [(>= ?year 1980)]])
 
   (d/q query (d/db conn))
+
+  (d/q
+   '[:find (pull ?m [:movie/title]) (pull ?m2 [:movie/title])
+     :where
+     [?m :movie/title "Commando"]
+     [?m2 :movie/genre "action/adventure"]
+     (or-join [?m ?m2]
+              [?m :movie/release-year 1985]
+              [?m2 :movie/title "The Goonies"])]
+   (d/db conn))
 
   (def config
     {:wizard/workspace-dir "/tmp/my-circuits"

@@ -19,7 +19,7 @@
 
   (put
     [this tx op-id zset]
-    "Saves the zset output by an op-id")
+    "Writes the zset output by an op-id")
 
   (add
     [this tx op-id delta]
