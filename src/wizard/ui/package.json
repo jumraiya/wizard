@@ -1,0 +1,14 @@
+{
+  "dependencies": {
+    "@nextjournal/clojure-mode": "^0.3.5",
+    "@tailwindcss/cli": "^4.3.5",
+    "shadow-cljs": "^3.0.4",
+    "tailwindcss": "^4.3.5",
+    "vis-network": "^9.1.9"
+  },
+  "scripts": {
+    "css": "tailwindcss -i ./css/server.css -o ./css/main.css",
+    "css:watch": "tailwindcss -i ./css/server.css -o ./css/main.css --watch",
+    "css:release": "tailwindcss -i ./css/server.css -o ./css/main.css --minify"
+  }
+}

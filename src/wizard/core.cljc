@@ -9,7 +9,7 @@
    [clojure.set :as set]
    [wizard.circuit.state :as c.state]
    #?(:clj [wizard.circuit.codegen :as codegen])
-   [wizard.config :as config]
+   #?(:clj [wizard.config.core :as config])
    [wizard.data-source :as d.src]
    #?(:clj [wizard.lmdb.circuit-state :as l])
    #?(:clj [wizard.rocksdb.circuit-state :as r]))
@@ -39,6 +39,69 @@
 #?(:clj (set! *warn-on-reflection* true))
 
 (declare get-view)
+
+#_(defn- process-tx
+  [tx-data views-fired]
+  (when *debug-transact*
+    (prn "processing" tx-data "views fired" views-fired))
+  (let [change-sets (into {}
+                          (map
+                           (fn [[id {:keys [circuit state]}]]
+                             (when *debug-transact*
+                               (prn "id" id))
+                             (let [output (if (some? state)
+                                            (circuit state tx-data)
+                                            (circuit tx-data))
+                                   asserts (into []
+                                                 (comp
+                                                  (filter #(true? (last %)))
+                                                  (map butlast)
+                                                  (map vec))
+                                                 output)
+                                   retracts (into []
+                                                  (comp
+                                                   (filter #(false? (last %)))
+                                                   (map butlast)
+                                                   (map vec))
+                                                  output)]
+                               (when *debug-transact*
+                                 (prn "asserts" asserts "retracts" retracts))
+                               (when (seq output)
+                                 [id {:asserts asserts :retracts retracts}])))
+                           @circuits))]
+    (reduce
+     (fn [[tx views] [id {:keys [asserts retracts]}]]
+       (when *debug-transact*
+         (prn "id" id))
+       (let [new-tx (when (or (seq asserts)
+                              (seq retracts))
+                      (reduce
+                       #(into %1 (%2 asserts retracts (get-view id)))
+                       []
+                       (get @subscriptions id)))]
+         (when *debug-transact*
+           (prn "new-tx" new-tx))
+         [(into tx new-tx)
+          (if (seq new-tx)
+            (conj views id)
+            views)]))
+     [[] #{}]
+     change-sets)))
+
+
+#_(defn- transact* [tx data-source]
+  (loop [db (d.src/get-db data-source) tx tx total-tx tx views-fired #{}]
+    (let [{:keys [tx-data db-after]} (d.src/with data-source db tx)
+          [new-tx new-views-fired] (process-tx tx-data views-fired)
+          already-fired (set/intersection views-fired new-views-fired)]
+      (assert (empty? already-fired) (str "Views fired more than once!" already-fired))
+      (if (seq new-tx)
+        (recur db-after
+               new-tx
+               (into total-tx new-tx)
+               (into views-fired new-views-fired))
+        total-tx))))
+
 
 (defn- process-tx
   [tx-data views-fired]
@@ -101,6 +164,8 @@
                (into total-tx new-tx)
                (into views-fired new-views-fired))
         total-tx))))
+
+
 
 (defn transact
   ([tx]

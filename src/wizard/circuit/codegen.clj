@@ -38,7 +38,7 @@
    [clojure.string :as str]
    [clojure.walk :as walk]
    [wizard.circuit-impl-inline :as impl]
-   [wizard.config :as config])
+   [wizard.config.core :as config])
   (:import
    (java.nio.file
     Files

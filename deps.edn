@@ -7,7 +7,11 @@
         aysylu/loom {:mvn/version "1.0.2"}
                                         ;net.clojars.jumraiya/caudex {:mvn/version "0.1.31"}
         org.rocksdb/rocksdbjni {:mvn/version "10.8.3"}
-        org.lmdbjava/lmdbjava {:mvn/version "0.9.3"}}
+        org.lmdbjava/lmdbjava {:mvn/version "0.9.3"}
+        http-kit/http-kit {:mvn/version "2.9.0-beta5"}
+        ring/ring-core {:mvn/version "1.15.6"}
+        hiccup/hiccup {:mvn/version "2.0.0"}
+        org.babashka/sci {:mvn/version "0.15.60"}}
 
  :aliases {:build {:deps {io.github.clojure/tools.build {:mvn/version "0.10.11"}
                           slipset/deps-deploy {:mvn/version "0.2.0"}}
@@ -64,6 +68,8 @@
            ;;   clojure -X:watch-circuits :config '"path/to/config.clj"'
            :watch-circuits {:extra-paths ["examples"]
                             :main-opts  ["-m" "wizard.circuit.watch"]
-                            :exec-fn    wizard.circuit.watch/watch}}}
+                            :exec-fn    wizard.circuit.watch/watch}
+           :start-server {:main-opts ["-m" "wizard.ui.server"]
+                          :exec-fn wizard.ui.server/start-server}}}
 
 ;; clojure -Sdeps '{:deps {aysylu/loom {:mvn/version "1.0.2"}}}' -M:test:dev -e "(run! require '[wizard.circuit-test wizard.lmdb.circuit-test wizard.rocksdb.circuit-test]) (clojure.test/run-tests 'wizard.circuit-test 'wizard.lmdb.circuit-test 'wizard.rocksdb.circuit-test)"
