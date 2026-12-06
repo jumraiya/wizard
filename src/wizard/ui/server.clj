@@ -2,6 +2,8 @@
   (:require
    [clojure.java.io :as io]
    [clojure.string :as str]
+   [clojure.edn :as edn]
+   [clojure.pprint :refer [pprint]]
    [org.httpkit.server :as server]
    [wizard.config.core :as config]
    [hiccup2.core :as h]
@@ -58,7 +60,13 @@
      :headers {"Content-Type" "text/html"}
      :body
      (str
-      (h/html [:html head [:body body]]))}))
+      (h/html [:html head
+               [:body
+                [:div {:class ["flex" "flex-row" "gap-2"]}
+                 [:div {:class ["flex" "flex-col" "gap-2" "justify-center" "h-screen"]}
+                  [:a {:href "/" :class ["bg-black" "rounded-sm" "text-white"]} "Configuation Helper"]
+                  [:a {:href "/trace" :class ["bg-black" "rounded-sm" "text-white"]} "Trace Viewer"]]
+                 body]]]))}))
 
 ;; AI WRITTEN
 (defn- format-query
@@ -80,10 +88,13 @@
             (str/join "\n "))
        "]"))
 
-(defn- edit-config []
-  (let [{:wizard/keys [workspace-dir circuit-ns-prefix target circuits]} (:config @state)]
+(defn- edit-config [config]
+  (let [{:wizard/keys [workspace-dir circuit-ns-prefix target circuits]} config]
     [:form {:method "POST" :action "/update-config" :class ["flex" "flex-col" "gap-4" "items-center" "flex-wrap"]}
      [:h1 {:class ["text-lg"]} "Edit Configuration"]
+     [:div {:class ["flex" "flex-row" "gap-2"]}
+      [:input {:type "submit" :name "action" :value "Export" :class "rounded-md w-sm text-white bg-black border-2 border-solid"}]
+      [:input {:type "submit" :name "action" :value "Generate Engine Code" :class "rounded-md w-sm text-white bg-black border-2 border-solid"}]]
      [:div
       [:span "Workspace Directory: "]
       [:input {:value workspace-dir :name "workspace-dir" :class ["border-solid" "border" "border-black" "w-lg" "box-border"]}]
@@ -115,6 +126,43 @@
             cat)
            circuits)]))
 
+(defn- trace-viewer [trace]
+  (if trace
+    (into
+     [:div {:class ["flex" "flex-col" "gap-2"]}]
+     (mapv
+      (fn [[tx-id {:keys [input-tx output-tx iterations]}]]
+        [:div
+         [:span {:class ["w-md"]} (str "Transaction ID: " tx-id)]
+         [:div {:class ["flex" "flex-row" "gap-2"]}
+          [:span "Input datoms:"] [:textArea {:class ["query"]} (with-out-str (pprint input-tx))]
+          [:span "Output datoms:"] [:textArea {:class ["query"]} (with-out-str (pprint output-tx))]]
+         (into
+          [:div {:class ["flex" "flex-col" "gap-2"]}
+           [:span (h/raw "&#10148;")]
+           [:span {:class ["w-md"]} "Iterations:"]]
+          (mapv (fn [{:keys [circuit-outputs processor-outputs]}]
+                  (into
+                   [:div {:class ["invisible"]}]
+                   (mapv (fn [[circuit-id output]]
+                           (into
+                            [:div
+                             [:span (str "Circuit " circuit-id " Output:")]
+                             [:textArea {:class ["query"]} (with-out-str (pprint output))]]
+                            (mapcat
+                             (fn [[processor output]]
+                               [[:span (str "Processor " processor ":")]
+                                [:textArea {:class ["query"]} (with-out-str (pprint output))]]))
+                            (get processor-outputs circuit-id)))
+                         circuit-outputs)))
+                iterations))])
+      trace))
+    [:div {:class "flex flex-col items-center gap-2"}
+     [:form {:method "POST" :action "/upload-trace" :class "flex flex-col items-center gap-2" :enctype "multipart/form-data"}
+      [:h1 {:class "text-lg w-lg text-center"} "Upload trace file"]
+      [:input {:type "file" :name "config-file" :class "rounded-md w-sm bg-black text-white"}]
+      [:input {:class "bg-blue-500 w-sm rounded-md" :type "submit" :value "Submit"}]]]))
+
 (defn- handle-config-req [req]
   (let [{:keys [errors]} (:params req)]
     (cond
@@ -135,10 +183,17 @@
                           (swap! state assoc :config {:wizard/workspace-dir "/tmp/wizard-workspace" :wizard/target :clj :wizard/circuit-ns-prefix 'wizard.circuits})
                           {:status 301
                            :headers {"Location" "/"}})
-         "/" (let [config (:config @state)]
-               (cond
-                 (nil? config) (select-config-file errors)
-                 (map? config) (edit-config)))
+         "/" (select-config-file errors)
+         "/trace" (trace-viewer nil)
+         "/upload-trace" (if-let [temp-file (get-in req [:multipart-params "config-file" :tempfile])]
+                           (try
+                             (let [trace (edn/read-string (slurp temp-file))]
+                               (trace-viewer trace))
+                             (catch Exception ex
+                               {:status 301
+                                :headers {"Location" (str "/trace?errors=" (url-encode (.getMessage ex)))}}))
+                           {:status 301
+                            :headers {"Location" "/trace?errors=No+file+uploaded"}})
          "/upload-config" (if-let [temp-file (get-in req [:multipart-params "config-file" :tempfile])]
                             (try
                               (let [content (slurp temp-file)
@@ -147,9 +202,9 @@
                                 (if-let [conf (deref (sci/resolve ctx (symbol (str ns "/config"))))]
                                   (do
                                     (config/ensure-config-valid conf)
-                                    (swap! state assoc :config conf)
-                                    {:status 301
-                                     :headers {"location" "/"}})
+                                    (edit-config conf)
+                                    #_{:status 301
+                                       :headers {"location" "/"}})
                                   {:status 301
                                    :headers {"location" (str "/?errors=" (url-encode "no config var found"))}}))
                               (catch Exception ex

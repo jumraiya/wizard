@@ -52,7 +52,9 @@
 
        (transact
          [_this tx-data]
-         @(d/transact (:conn ctx) tx-data))
+         (let [{:keys [tx-data] :as res} @(d/transact (:conn ctx) tx-data)]
+           (cond-> res
+             (seq tx-data) (assoc :tx-id (:tx (first tx-data))))))
 
        (datoms
          [_this index]
@@ -100,7 +102,9 @@
 
   (transact
     [_this tx-data]
-    (ds/transact! (:conn ctx) tx-data))
+    (let [{:keys [tx-data] :as res} (ds/transact! (:conn ctx) tx-data)]
+           (cond-> res
+             (seq tx-data) (assoc :tx-id (:tx (first tx-data))))))
 
 
   (datoms
@@ -134,7 +138,10 @@
   (->DataScriptSource {:conn db-conn}))
 
 
-
+(defn datoms->vector [datoms]
+  (into []
+        (map (juxt :e :a :v))
+        datoms))
 
 
 (defn get-source-type

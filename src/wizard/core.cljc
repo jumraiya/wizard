@@ -40,69 +40,6 @@
 
 (declare get-view)
 
-#_(defn- process-tx
-  [tx-data views-fired]
-  (when *debug-transact*
-    (prn "processing" tx-data "views fired" views-fired))
-  (let [change-sets (into {}
-                          (map
-                           (fn [[id {:keys [circuit state]}]]
-                             (when *debug-transact*
-                               (prn "id" id))
-                             (let [output (if (some? state)
-                                            (circuit state tx-data)
-                                            (circuit tx-data))
-                                   asserts (into []
-                                                 (comp
-                                                  (filter #(true? (last %)))
-                                                  (map butlast)
-                                                  (map vec))
-                                                 output)
-                                   retracts (into []
-                                                  (comp
-                                                   (filter #(false? (last %)))
-                                                   (map butlast)
-                                                   (map vec))
-                                                  output)]
-                               (when *debug-transact*
-                                 (prn "asserts" asserts "retracts" retracts))
-                               (when (seq output)
-                                 [id {:asserts asserts :retracts retracts}])))
-                           @circuits))]
-    (reduce
-     (fn [[tx views] [id {:keys [asserts retracts]}]]
-       (when *debug-transact*
-         (prn "id" id))
-       (let [new-tx (when (or (seq asserts)
-                              (seq retracts))
-                      (reduce
-                       #(into %1 (%2 asserts retracts (get-view id)))
-                       []
-                       (get @subscriptions id)))]
-         (when *debug-transact*
-           (prn "new-tx" new-tx))
-         [(into tx new-tx)
-          (if (seq new-tx)
-            (conj views id)
-            views)]))
-     [[] #{}]
-     change-sets)))
-
-
-#_(defn- transact* [tx data-source]
-  (loop [db (d.src/get-db data-source) tx tx total-tx tx views-fired #{}]
-    (let [{:keys [tx-data db-after]} (d.src/with data-source db tx)
-          [new-tx new-views-fired] (process-tx tx-data views-fired)
-          already-fired (set/intersection views-fired new-views-fired)]
-      (assert (empty? already-fired) (str "Views fired more than once!" already-fired))
-      (if (seq new-tx)
-        (recur db-after
-               new-tx
-               (into total-tx new-tx)
-               (into views-fired new-views-fired))
-        total-tx))))
-
-
 (defn- process-tx
   [tx-data views-fired]
   (when *debug-transact*
@@ -164,6 +101,7 @@
                (into total-tx new-tx)
                (into views-fired new-views-fired))
         total-tx))))
+
 
 
 
@@ -305,25 +243,6 @@
   (c.state/get-view (get-in @circuits [id :state])))
 
 
-(defn subscribe-to-view
-  [id callback]
-  (swap! subscriptions update id #(conj % callback)))
-
-
-(defn add+subscribe-to-view
-  "Creates a view and immediately subscribes a callback to it.
-
-  Args:
-    conn     - A DataScript connection
-    id       - A unique identifier for the view
-    callback - A function called with (asserts, retracts, view) on changes
-    query    - A Datalog query in the form [:find ... :where ...]
-    args     - Additional arguments passed to add-view (e.g., :args, :rules)
-
-  This is a convenience function that combines add-view and subscribe-to-view."
-  [conn id callback query & args]
-  (apply add-view conn id query args)
-  (subscribe-to-view id callback))
 
 
 (defn reset-all
