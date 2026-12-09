@@ -128,35 +128,40 @@
 
 (defn- trace-viewer [trace]
   (if trace
-    (into
-     [:div {:class ["flex" "flex-col" "gap-2"]}]
-     (mapv
-      (fn [[tx-id {:keys [input-tx output-tx iterations]}]]
-        [:div
-         [:span {:class ["w-md"]} (str "Transaction ID: " tx-id)]
-         [:div {:class ["flex" "flex-row" "gap-2"]}
-          [:span "Input datoms:"] [:textArea {:class ["query"]} (with-out-str (pprint input-tx))]
-          [:span "Output datoms:"] [:textArea {:class ["query"]} (with-out-str (pprint output-tx))]]
-         (into
-          [:div {:class ["flex" "flex-col" "gap-2"]}
-           [:span (h/raw "&#10148;")]
-           [:span {:class ["w-md"]} "Iterations:"]]
-          (mapv (fn [{:keys [circuit-outputs processor-outputs]}]
-                  (into
-                   [:div {:class ["invisible"]}]
-                   (mapv (fn [[circuit-id output]]
-                           (into
-                            [:div
-                             [:span (str "Circuit " circuit-id " Output:")]
-                             [:textArea {:class ["query"]} (with-out-str (pprint output))]]
-                            (mapcat
-                             (fn [[processor output]]
-                               [[:span (str "Processor " processor ":")]
-                                [:textArea {:class ["query"]} (with-out-str (pprint output))]]))
-                            (get processor-outputs circuit-id)))
-                         circuit-outputs)))
-                iterations))])
-      trace))
+    (let [tx-ids (-> trace keys sort)]
+      (into
+       [:div {:class ["flex" "flex-col" "gap-2"]}]
+       (mapv
+        (fn [tx-id]
+          (let [{:keys [input-tx output-tx iterations]} (get trace tx-id)]
+            [:details
+             [:summary {:class ["cursor-pointer" "select-none" "w-md"]} (str "Transaction ID: " tx-id)]
+             [:div {:class ["flex" "flex-row" "gap-2" "ml-6"]}
+              [:span "Input datoms:"] [:textArea {:class ["query"]} (with-out-str (pprint input-tx))]
+              [:span "Output datoms:"] [:textArea {:class ["query"]} (with-out-str (pprint output-tx))]]
+             [:details {:class ["ml-6"]}
+              [:summary {:class ["cursor-pointer" "select-none" "w-md" "px-2" "py-1"]} "Iterations:"]
+              (into
+               [:div {:class ["flex" "flex-col" "gap-2" "p-2"]}]
+               (mapv (fn [{:keys [circuit-outputs processor-outputs]}]
+                       (into
+                        [:div {:class ["flex" "flex-col" "gap-2"]}]
+                        (mapv (fn [[circuit-id output]]
+                                [:details
+                                 [:summary {:class ["cursor-pointer" "select-none" "px-2" "py-1"]}
+                                  [:span {:class ["select-text"]} (str circuit-id " Output:")]]
+                                 (into
+                                  [:div {:class ["flex" "flex-col" "gap-1" "p-2"]}
+                                   [:textArea {:class ["query"]} (with-out-str (pprint output))]]
+                                  (map
+                                   (fn [[processor output]]
+                                     [:div {:class ["ml-6"]}
+                                      [:span (str "Processor " processor ":")]
+                                      [:textArea {:class ["query"]} (with-out-str (pprint output))]]))
+                                  (get processor-outputs circuit-id))])
+                              circuit-outputs)))
+                     iterations))]]))
+        tx-ids)))
     [:div {:class "flex flex-col items-center gap-2"}
      [:form {:method "POST" :action "/upload-trace" :class "flex flex-col items-center gap-2" :enctype "multipart/form-data"}
       [:h1 {:class "text-lg w-lg text-center"} "Upload trace file"]
