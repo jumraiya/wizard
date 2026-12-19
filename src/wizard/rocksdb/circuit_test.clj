@@ -1,33 +1,30 @@
 (ns wizard.rocksdb.circuit-test
   (:require [clojure.test :refer [deftest is]]
+            [wizard.core :as w]
+            [wizard.circuit.core :as circ]
             [matcher-combinators.test]
-            [wizard.circuit-impl-inline :as impl]
-            [caudex.circuit :as c]
-            [wizard.circuit.state :as st]
-            [wizard.circuit-test-cases :as test-cases]
-            [wizard.rocksdb.circuit-state :as c.state])
+            [wizard.circuit-test-cases :as test-cases])
   (:import (java.nio.file Files)
            (java.io File)))
 
 (defn- temp-dir ^File []
-  (let [f (.toFile (Files/createTempDirectory "lmdb-circuit-test" (make-array java.nio.file.attribute.FileAttribute 0)))]
+  (let [f (.toFile (Files/createTempDirectory "rocksdb-circuit-test" (make-array java.nio.file.attribute.FileAttribute 0)))]
     (.deleteOnExit f)
     (.getAbsolutePath f)))
-
-(defn- make-state [circuit]
-  (c.state/rocksdb-state (temp-dir) circuit))
 
 (deftest run-cases
   (doseq [{:keys [query rules data case]} test-cases/test-cases]
     (println (str "Testing " case))
-    (let [ccircuit (c/build-circuit query rules)
-          circuit (eval `(impl/reify-circuit ~ccircuit))
-          c-state (make-state ccircuit)]
+    (let [circuit (w/create-circuit {:id case
+                                     :directory (temp-dir)
+                                     :query query
+                                     :rules rules
+                                     :storage-type :wizard.storage/rocksdb})]
       (reduce
-       (fn [c-state {:keys [tx output]}]
-         (let [res (circuit c-state tx)]
-           (when output
-             (is (= res output)))
-           c-state))
-       c-state
-       data))))
+         (fn [circuit {:keys [tx output]}]
+           (let [res (circ/transact circuit tx)]
+             (when output
+               (is (= res output)))
+             circuit))
+         circuit
+         data))))

@@ -13,8 +13,9 @@
       BlockBasedTableConfig
       ColumnFamilyOptions
       LRUCache)
+    (java.util Base64)
     (wizard.circuit.state
-      OpStateRef)))
+     OpStateRef)))
 
 
 (defn- get-op-state
@@ -80,6 +81,25 @@
   (put [_ tx op-id zset] (assoc tx op-id zset))
 
   (add [_ tx op-id delta] (assoc-in tx [:deltas op-id] delta))
+
+  (set-query [_ query]
+    (rocksdb/put ctx [:query] (str query)))
+
+  (get-query [_]
+    (read-string (str (rocksdb/getv ctx [:query]))))
+
+  (store-fn-sha [_ sha]
+    (if (some? (rocksdb/getv ctx [:fn-sha]))
+      (throw (Exception. "Function SHA already set!"))
+      (let [sha (.encodeToString
+                 (Base64/getEncoder)
+                 sha)]
+        (rocksdb/put ctx [:fn-sha] sha))))
+
+  (get-fn-sha [_]
+    (when-let [sha (rocksdb/getv ctx [:fn-sha])]
+      (.decode (java.util.Base64/getDecoder)
+                       sha)))
 
   (commit
     [_this tx]

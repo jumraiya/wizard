@@ -48,6 +48,14 @@
   
   (rollback-to-checkpoint! [this])
 
+  (get-query [this])
+
+  (set-query [this query])
+
+  (store-fn-sha [this sha])
+
+  (get-fn-sha [this])
+
   (close [this]))
 
 (defn- upd
@@ -176,6 +184,21 @@
     [_]
     (:last-processed-tx @state))
 
+  (set-query [_ query]
+    (swap! state assoc :query query))
+
+  (get-query [_]
+    (:query @state))
+
+  (store-fn-sha [_ sha]
+    (if (contains? @state :fn-sha)
+      #?(:cljs (throw (js/Error. "Function SHA already set!"))
+         :clj (throw (Exception. "Function SHA already set!")))
+      (swap! state assoc :fn-sha sha)))
+
+  (get-fn-sha [_]
+    (:fn-sha @state))
+
   (start-checkpoint! [_]
     (when (:checkpoint-enabled? @state)
       #?(:cljs (throw (js/Error. "Checkpoint aleady enabled!"))
@@ -233,14 +256,4 @@
                                         ;(sset/sorted-set)
                                 })
                          keys))))
-(defmacro mk-atom-state
-  ([circuit]
-   (let [last-op (last (utils/topsort-circuit circuit))]
-     `(->AtomCircuitState (atom {:output-op '~(dbsp/-get-id last-op)
-                                 :view (zs/gen-op-zset ~last-op)})
-                          nil)))
-  ([circuit view-keys]
-   (let [last-op (last (utils/topsort-circuit circuit))]
-     `(->AtomCircuitState (atom {:output-op '~(dbsp/-get-id last-op)
-                                 :view (zs/gen-op-zset ~last-op)})
-                          ~view-keys))))
+

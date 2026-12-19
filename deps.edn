@@ -1,6 +1,6 @@
 {:paths ["src" "../caudex/src"]
  :deps {datascript/datascript {:mvn/version "1.7.8"}
-        org.replikativ/persistent-sorted-set {:mvn/version "0.4.123"}
+        org.replikativ/persistent-sorted-set {:mvn/version "0.5.151"}
         datalevin/datalevin {:mvn/version "0.10.7"}
         com.datomic/peer {:mvn/version "1.0.7556"}
         prismatic/schema {:mvn/version "1.4.1"}
@@ -11,7 +11,8 @@
         http-kit/http-kit {:mvn/version "2.9.0-beta5"}
         ring/ring-core {:mvn/version "1.15.6"}
         hiccup/hiccup {:mvn/version "2.0.0"}
-        org.babashka/sci {:mvn/version "0.15.60"}}
+        org.babashka/sci {:mvn/version "0.15.60"}
+        org.clojure/clojure {:mvn/version "1.13.0-alpha11"}}
 
  :aliases {:build {:deps {io.github.clojure/tools.build {:mvn/version "0.10.11"}
                           slipset/deps-deploy {:mvn/version "0.2.0"}}
@@ -20,8 +21,6 @@
 
            :dev {:extra-paths ["test" "examples"]
                  :extra-deps {thheller/shadow-cljs {:mvn/version "3.3.6"}
-                              ;; org.clojure/clojurescript {:mvn/version "1.11.54"}
-                              com.datomic/peer {:mvn/version "1.0.7394"}
                               com.clojure-goes-fast/clj-async-profiler {:mvn/version "2.0.0-beta1"}
                               com.github.flow-storm/flow-storm-dbg {:mvn/version "4.5.9"}
                               criterium/criterium {:mvn/version "0.4.6"}}
@@ -32,27 +31,7 @@
                              "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"]
                   :extra-deps {nubank/matcher-combinators {:mvn/version "3.9.1"}}}
 
-           :init-datalevin-bench {:jvm-opts  ["--add-opens=java.base/java.nio=ALL-UNNAMED"
-                                              "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"
-                                              "--enable-native-access=ALL-UNNAMED"
-                                              "-Dclojure.compiler.direct-linking=true"
-                                              "-Xmx20G"]
-                                  :main-opts ["-m" "benchmark.datalevin.job"]
-                                  :exec-fn   benchmark.datalevin.job/db}
-           :datalevin-bench {:extra-paths ["."]
-                             :jvm-opts ["--add-opens=java.base/java.nio=ALL-UNNAMED"
-                                        "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"
-                                        "--enable-native-access=ALL-UNNAMED"
-                                        "-Dclojure.compiler.direct-linking=true"
-                                        "-server"
-                                        "-XX:+UnlockDiagnosticVMOptions"
-                                        "-Djdk.attach.allowAttachSelf"
-                                        "-XX:+DebugNonSafepoints"
-                                        "-Xmx16G"]
-                             :main-opts ["-m" "benchmark.datalevin.wizard"]
-                             :exec-fn benchmark.datalevin.wizard/-main
-                             :extra-deps
-                             {datalevin/datalevin {:mvn/version "0.10.7"}}}
+
 
            ;; nREPL server for AI to connect to
            ;; Include all paths you want available for development
