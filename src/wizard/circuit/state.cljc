@@ -34,7 +34,7 @@
     [this tx]
     "Saves the current state into storage")
 
-  (get-view [this])
+  (get-result [this])
   
   (get-last-processed-tx [this])
 
@@ -174,7 +174,7 @@
                                       (-> state :output-op tx))))))
     nil)
 
-  (get-view
+  (get-result
     [_this]
     (cond->>
      (:view @state)

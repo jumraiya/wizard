@@ -99,7 +99,7 @@
   (get-fn-sha [_]
     (when-let [sha (rocksdb/getv ctx [:fn-sha])]
       (.decode (java.util.Base64/getDecoder)
-                       sha)))
+               sha)))
 
   (commit
     [_this tx]
@@ -166,11 +166,13 @@
       (when batch-update
         (rocksdb/batch-update-cols ctx batch-update))))
 
-  (get-view
+  (get-result
     [_this]
     (into []
           (comp (map first)
-                (remove #(= [:last-processed-tx] %)))
+                (remove #(#{[:last-processed-tx]
+                            [:query]
+                            [:fn-sha]} %)))
           (rocksdb/get-all ctx :default)))
 
   (get-last-processed-tx

@@ -1,0 +1,59 @@
+# (ns wizard.core)
+
+#### (create-circuit input)
+
+Creates a durable circuit given a directory, query and a circuit state storage type.
+Wizard assumes that the directory is dedicated to this circuit's data. 
+Returns a circuit instance if it is successfully created.
+Usage: 
+```clojure
+(wizard.core/create-circuit {:id :low-inventory-items
+                             :directory "/path/to/low-inventory-items"
+                             :storage-type :wizard.storage/rocksdb
+                             :query '[:find ?product ?name
+                                      :where
+                                      [?product :product/name ?name]
+                                      [?product :product/count ?count]
+                                      [(< ?count 100)]]})
+```
+
+
+#### (load-circuit input)
+Loads an existing circuit given a location. 
+The loaded circuit can then be updated with a transaction data or have it's result set read.
+
+Usage: 
+```clojure
+(wizard.core/load-circuit {:directory "/path/to/low-inventory-items"})
+```
+
+# (ns wizard.circuit)
+
+#### (transact circuit tx-data)
+
+Transacts the given tx-data to the circuit. The result set is updated and the changeset in the form of a zset is returned.
+
+Usage:
+```clojure
+(wizard.circuit/transact low-inventory-items [[:db/add 23 :product/count 98]
+                                              [:db/retract 23 :product/count 103]])
+-> #{[23 "Product name" true]}
+```
+
+#### (get-result circuit)
+
+Returns the current computed result set for the circuit.
+
+Usage:
+```clojure
+(wizard.circuit/get-result low-inventory-items)
+-> #{[23 "Product name"]
+     [45 "Another product name"]}
+```
+
+
+
+
+
+
+

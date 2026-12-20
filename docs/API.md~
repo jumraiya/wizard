@@ -1,0 +1,14 @@
+# wizard.core
+
+(create-circuit input)
+
+Creates a durable circuit given a directory, query and a circuit state storage type
+        Wizard assumes that the directory is dedicated to this circuit's data. 
+        Usage: (wizard.core/create-circuit {:id :low-inventory-items
+                                            :directory \"/path/to/low-inventory-items\"
+                                            :storage-type \"wizard.storage/rocksdb\"
+                                            :query '[:find ?product ?name
+                                                     :where
+                                                     [?product :product/name ?name]
+                                                     [?product :product/count ?count]
+                                                     [(< ?count 100)]]})

@@ -36,6 +36,9 @@
            (throw (ex-info (str directory "/graph.edn already exists, please clear " directory) {})))))
 
      (defn load-circuit
+       "Loads an existing circuit given a location. 
+        The loaded circuit can then be updated with a transaction data or have it's result set read.
+        Usage: (wizard.core/load-circuit {:directory \"/path/to/low-inventory-items\"})"
        [{:keys! [directory] {:keys [fn-body query]} :initialize}]
        (let [{:keys! [storage-type]} (-> directory
                                          (str "/manifest.edn")
@@ -73,7 +76,15 @@
 
      (defn create-circuit
        "Creates a durable circuit given a directory, query and a circuit state storage type
-      Wizard assumes that the directory is dedicated to this circuit's data"
+        Wizard assumes that the directory is dedicated to this circuit's data. 
+        Usage: (wizard.core/create-circuit {:id :low-inventory-items
+                                            :directory \"/path/to/low-inventory-items\"
+                                            :storage-type :wizard.storage/rocksdb
+                                            :query '[:find ?product ?name
+                                                     :where
+                                                     [?product :product/name ?name]
+                                                     [?product :product/count ?count]
+                                                     [(< ?count 100)]]})"
        [{:keys! [id directory storage-type query] :keys [rules]}]
        (let [directory (str (if (str/starts-with? directory "/")
                               ""
@@ -97,18 +108,3 @@
                         :initialize {:query query
                                      :fn-body circuit-fn-body}})))))
 
-
-
-
-
-(comment
-  (load-circuit {:directory "/tmp/test2"})
-  (create-circuit {:id "test"
-                   :directory "/tmp/test2"
-                   :storage-type :wizard.storage/atom
-                   :query '[:find ?a
-                            :where
-                            [?a :attr 3]]})
-  
-
-  )
