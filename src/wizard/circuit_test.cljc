@@ -5,7 +5,6 @@
             [wizard.circuit.state :as state]
             [wizard.circuit-impl-inline :as impl]
             [wizard.circuit-impl-inline-fns]
-            [wizard.views :as v :include-macros true]
             [wizard.circuit-test-cases :as t])
   #?(:clj
      (:import

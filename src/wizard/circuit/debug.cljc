@@ -10,7 +10,6 @@
    #?(:clj [wizard.rocksdb.circuit-state :as r.state])
    [wizard.circuit-impl-inline :as impl-inline]
    [caudex.utils :as utils]
-   [wizard.views :as v]
    [wizard.zset :as zs]
    [org.replikativ.persistent-sorted-set :as sset])
   #?(:clj (:import [wizard.circuit.state OpStateRef])))
@@ -109,7 +108,7 @@
                                                 [op-id (state/getv c-state op-id)]))
                                         ops-order))]
          (prn "inline res" res "caudex res" (caudex.impl.circuit/get-last-output caudex-impl))
-         (prn "view" (state/get-view c-state))
+         (prn "view" (state/get-result c-state))
                                         ;(clojure.pprint/pprint (caudex.impl.circuit/get-last-output caudex-impl))
          (doseq [op ops-order]
            (let [ref-output-stream (first (get-in caudex-impl [:op-stream-map (dbsp/-get-id op) :outputs]))
@@ -254,7 +253,7 @@
         [?p :player/len ?p-len]]]))
 
   (def c-state (state/atom-state circuit))
-  (state/get-view c-state)
+  (state/get-result c-state)
   ;; (spit "/tmp/circ.edn" (utils/circuit->edn circuit))
   ;; (def circuit (utils/edn->circuit (slurp "/tmp/circ.edn")))
   (def tx-data

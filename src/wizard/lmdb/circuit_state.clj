@@ -130,7 +130,7 @@
         (when (and (not (instance? OpStateRef data))
                    (symbol? op-id))
           (lmdb-overwrite-op-txn ctx op-id data)))))
-  (get-view [_this]
+  (get-result [_this]
     (into []
           (comp (map first)
                 (remove #(= [:last-processed-tx] %)))
