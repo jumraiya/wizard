@@ -14,10 +14,29 @@
 (defprotocol ZSetEntry
   (join-entry [this zset-row]))
 
+(defn- compare-zset-entries [row-1 row-2]
+  (let [indices (range (count (:tuple row-1)))
+        tupl-1 (conj (:tuple row-1) (:wt row-1))
+        tupl-2 (conj (:tuple row-2) (:wt row-2))]
+    (loop [idx (first indices) indices (rest indices)]
+      (let [val-1 (nth tupl-1 idx)
+            val-2 (nth tupl-2 idx)
+            r (if (or (identical? val-1 :*) (identical? val-2 :*))
+                0
+                (if (identical? (type val-1) (type val-2))
+                  (compare val-1 val-2)
+                ;; TODO enforce same types in zset entries?
+                  (compare (str val-1) (str val-2)))
+                #_(compare val-1 val-2))]
+        (if (and (= r 0) (seq indices))
+          (recur (first indices) (rest indices))
+          r)))))
+
+
 (defrecord ZSetVecEntry [tuple wt]
   #?@(:clj  [Comparable
-             (compareTo [_this row]
-                        (compare tuple (:tuple row)))]
+             (compareTo [this row]
+                        (compare-zset-entries this row))]
       :cljs [IComparable
              (-compare [_this row]
                        (compare tuple (:tuple row)))]))
@@ -54,21 +73,32 @@
         (disj this cur)
         (conj this zset-row))))
   (add-zset [this zset]
-    (reduce
-     add-row
-     this
-     zset)))
+    (transduce
+     (map identity)
+     (fn add-zset-row
+       ([zset row]
+        (if-let [cur (sset/lookup zset (->ZSetVecEntry (:tuple row) (not (:wt row))))]
+          (disj! zset cur)
+          (conj! zset row)))
+       ([zset]
+        (persistent! zset)))
+     (transient this)
+     zset)
+    #_(reduce
+       add-row
+       this
+       zset)))
 
 
 
 (defn mk-comparator [indices]
   (let [cmp (fn [row-1 row-2]
               (loop [idx (first indices) indices (rest indices)]
-                (let [val-1 (nth (:tuple row-1) idx)
-                      val-2 (nth (:tuple row-2) idx)
-                      r (if (or (= val-1 :*) (= val-2 :*))
+                (let [val-1 (nth (conj (:tuple row-1) (:wt row-1)) idx)
+                      val-2 (nth (conj (:tuple row-2) (:wt row-2)) idx)
+                      r (if (or (identical? val-1 :*) (identical? val-2 :*))
                           0
-                          (if (= (type val-1) (type val-2))
+                          (if (identical? (type val-1) (type val-2))
                             (compare val-1 val-2)
                             ;; TODO enforce same types in zset entries?
                             (compare (str val-1) (str val-2)))
@@ -86,9 +116,9 @@
     (loop [idx (first indices) indices (rest indices)]
       (let [val-1 (nth row-1 idx)
             val-2 (nth row-2 idx)
-            r (if (or (= val-1 :*) (= val-2 :*))
+            r (if (or (identical? val-1 :*) (identical? val-2 :*))
                 0
-                (if (= (type val-1) (type val-2))
+                (if (identical? (type val-1) (type val-2))
                   (compare val-1 val-2)
                             ;; TODO enforce same types in zset entries?
                   (compare (str val-1) (str val-2)))
@@ -109,9 +139,9 @@
          val-1# (if (< ~idx (count t1#)) (nth t1# ~idx) (:wt ~row-1-sym))
          t2#    (:tuple ~row-2-sym)
          val-2# (if (< ~idx (count t2#)) (nth t2# ~idx) (:wt ~row-2-sym))
-         res# (if (or (= val-1# :*) (= val-2# :*))
+         res# (if (or (identical? val-1# :*) (identical? val-2# :*))
                 0
-                (if (= (type val-1#) (type val-2#))
+                (if (identical? (type val-1#) (type val-2#))
                   (compare val-1# val-2#)
                   (compare (str val-1#) (str val-2#))))]
      res#))
@@ -179,9 +209,9 @@
         unused-indices (remove
                         #(contains? (set join-indices) %)
                         (range (inc (count integrated-output))))]
-    (if (seq join-indices)
-      `(sset/sorted-set-by (gen-comparator ~(into join-indices unused-indices)))
-      `(sset/sorted-set-by (gen-comparator ~(-> integrated-output count inc range))))))
+    (if (seq join-indices)      
+        `(sset/sorted-set-by (gen-comparator ~(into join-indices unused-indices)))
+        `(sset/sorted-set-by (gen-comparator ~(-> integrated-output count inc range))))))
 
 (defn add-zset-row [zset row]
   (let [tupl (subvec row 0 (dec (count row)))

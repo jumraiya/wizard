@@ -27,6 +27,12 @@ Usage:
 (wizard.core/load-circuit {:directory "/path/to/low-inventory-items"})
 ```
 
+# (ns wizard.data-source)
+
+### (datomic-source conn)
+Creates a data source from a datomic connection. Can be used to synchronize a circuit with the database.
+
+
 # (ns wizard.circuit)
 
 #### (transact circuit tx-data)

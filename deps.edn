@@ -2,7 +2,7 @@
  :deps {datascript/datascript {:mvn/version "1.7.8"}
         org.replikativ/persistent-sorted-set {:mvn/version "0.5.151"}
         datalevin/datalevin {:mvn/version "0.10.7"}
-        com.datomic/peer {:mvn/version "1.0.7556"}
+        com.datomic/peer {:mvn/version "1.0.7745"}
         prismatic/schema {:mvn/version "1.4.1"}
         aysylu/loom {:mvn/version "1.0.2"}
                                         ;net.clojars.jumraiya/caudex {:mvn/version "0.1.31"}
@@ -23,7 +23,8 @@
                  :extra-deps {thheller/shadow-cljs {:mvn/version "3.3.6"}
                               com.clojure-goes-fast/clj-async-profiler {:mvn/version "2.0.0-beta1"}
                               com.github.flow-storm/flow-storm-dbg {:mvn/version "4.5.9"}
-                              criterium/criterium {:mvn/version "0.4.6"}}
+                              criterium/criterium {:mvn/version "0.4.6"}
+                              org.postgresql/postgresql {:mvn/version "42.7.15"}}
                  :jvm-opts ["-Djdk.attach.allowAttachSelf"]}
 
            :test {:extra-paths ["test"]
@@ -49,6 +50,12 @@
                             :main-opts  ["-m" "wizard.circuit.watch"]
                             :exec-fn    wizard.circuit.watch/watch}
            :start-server {:main-opts ["-m" "wizard.ui.server"]
-                          :exec-fn wizard.ui.server/start-server}}}
+                          :exec-fn wizard.ui.server/start-server}
+
+           ;; see benchmark/datomic/bench.clj.
+           :bench {:extra-paths ["."]
+                   :extra-deps {org.postgresql/postgresql {:mvn/version "42.7.15"}
+                                criterium/criterium {:mvn/version "0.4.6"}}
+                   :main-opts ["-m" "benchmark.datomic"]}}}
 
 ;; clojure -Sdeps '{:deps {aysylu/loom {:mvn/version "1.0.2"}}}' -M:test:dev -e "(run! require '[wizard.circuit-test wizard.lmdb.circuit-test wizard.rocksdb.circuit-test]) (clojure.test/run-tests 'wizard.circuit-test 'wizard.lmdb.circuit-test 'wizard.rocksdb.circuit-test)"

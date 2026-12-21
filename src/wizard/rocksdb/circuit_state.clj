@@ -109,7 +109,7 @@
                       commits
                       [op-id
                        (reduce
-                        (fn [batch row]
+                        (fn build-commit [batch row]
                           (let [cur-wt (rocksdb/getv ctx (:tuple row) op-id)]
                             (if (:initializing? opts)
                               (update batch :puts #(conj % [(:tuple row) (:wt row)]))

@@ -58,22 +58,6 @@
 
   (close [this]))
 
-(defn- upd
-  [c-state tx]
-  (swap! (:state c-state)
-         (fn [state]
-           (reduce
-             (fn [state [k v]]
-               (case k
-                 :deltas
-                 (reduce
-                   #(assoc %1 (key %2) (getv c-state tx (key %2)))
-                   state
-                   v)
-                 (assoc state k (getv c-state tx k))))
-             state
-             tx))))
-
 (defn- atom-slice
   [state tx op-id lookup-key]
   (let [entry (zs/->ZSetVecEntry (vec (butlast lookup-key)) (last lookup-key))]
@@ -98,10 +82,13 @@
 (defn getv* [state tx op-id]
   (let [v (clojure.core/get tx op-id)]
     (if (instance? OpStateRef v)
-      (clojure.core/get @state (:ref-op-id v))
-      (if (contains? (:deltas tx) op-id)
-        (zs/add-zset (clojure.core/get @state op-id) (get-in tx [:deltas op-id]))
-        v))))
+      (clojure.core/get state (:ref-op-id v))
+      (cond
+        (contains? (:integrated tx) op-id)
+        (clojure.core/get (:integrated tx) op-id)
+        (contains? (:deltas tx) op-id)
+        (zs/add-zset (clojure.core/get state op-id) (get-in tx [:deltas op-id]))
+        :else v))))
 
 (defn- slice* [this tx op-id lookup-key]
   (let [op-id' (if (instance? OpStateRef (get tx op-id))
@@ -131,7 +118,7 @@
 
   (getv
     [this tx op-id]
-    (getv* state tx op-id))
+    (getv* @state tx op-id))
 
   (slice
     [this tx op-id lookup-key]
@@ -144,34 +131,53 @@
          :clj (throw (Exception. "Trying to reset a delta state!")))
       (assoc tx op-id zset)))
 
-  (add [_ tx op-id delta] (assoc-in tx [:deltas op-id] delta))
+  (add [_ tx op-id delta]
+
+    (-> tx
+        (assoc-in [:deltas op-id] delta)
+        (update :integrated
+                (fn [integrated]
+                  (update integrated op-id
+                          #(zs/add-zset
+                            (or % (clojure.core/get @state op-id))
+                            delta))))))
 
   (commit
     [this tx]
-    (upd this tx)
-    (swap! state
-           (fn [state]
-             (cond-> state
-               true
-               (update :view
-                       (fn [view]
-                         (persistent!
-                          (reduce
-                           #(if (contains? %1 (:tuple %2))
-                              (if (false? (:wt %2))
-                                (disj! %1 (:tuple %2))
-                                %1)
-                              (if (true? (:wt %2))
-                                (conj! %1 (:tuple %2))
-                                %1))
-                           (transient view)
-                           (get tx (:output-op state))))))
-               true
-               (assoc :last-processed-tx (some-> tx :tx-data last (nth 3)))
-               (:checkpoint-enabled? state)
-               (update :tx-since-checkpoint
-                       conj (assoc-in tx [:deltas :view]
-                                      (-> state :output-op tx))))))
+    (let [start (System/nanoTime)]
+      (swap! state
+             (fn [state]
+               (cond-> (reduce
+                        (fn [state [k v]]
+                          (if (= k :deltas)
+                            (reduce
+                             #(assoc %1 (key %2) (getv* state tx (key %2)))
+                             state
+                             v)
+                            state))
+                        state
+                        tx)
+                 :always
+                 (update :view
+                         (fn [view]
+                           (persistent!
+                            (reduce
+                             #(if (sset/lookup %1 (:tuple %2))
+                                (if (false? (:wt %2))
+                                  (disj! %1 (:tuple %2))
+                                  %1)
+                                (if (true? (:wt %2))
+                                  (conj! %1 (:tuple %2))
+                                  %1))
+                             (transient view)
+                             (get tx (:output-op state))))))
+                 :always
+                 (assoc :last-processed-tx (some-> tx :tx-data last (nth 3)))
+                 (:checkpoint-enabled? state)
+                 (update :tx-since-checkpoint
+                         conj (assoc-in tx [:deltas :view]
+                                        (-> state :output-op tx))))))
+      (prn "commit ms" (/ (- (System/nanoTime) start) 1e6)))
     nil)
 
   (get-result
