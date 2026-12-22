@@ -1,4 +1,4 @@
-(ns wizard.lmdb.circuit-test
+(ns wizard.circuit.lmdb-storage-test
   (:require [clojure.test :refer [deftest is testing]]
             [matcher-combinators.test]
             [wizard.circuit-impl-inline :as impl]

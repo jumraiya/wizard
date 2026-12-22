@@ -44,44 +44,49 @@
 
        (datoms
          [_this index c1 c2 c3]
-         (dl/datoms (dl/db (:conn ctx)) index c1 c2 c3)))
-     (defrecord DatomicSource
-                [ctx]
-
-       DataSource
-
-       (transact
-         [_this tx-data]
-         (let [{:keys [tx-data] :as res} @(d/transact (:conn ctx) tx-data)]
-           (cond-> res
-             (seq tx-data) (assoc :tx-id (:tx (first tx-data))))))
-
-       (datoms
-         [_this index]
-         (d/datoms (d/db (:conn ctx)) index))
-
-       (datoms
-         [_this index c1]
-         (d/datoms (d/db (:conn ctx)) index c1))
-
-       (datoms
-         [_this index c1 c2]
-         (d/datoms (d/db (:conn ctx)) index c1 c2))
-
-       (datoms
-         [_this index c1 c2 c3]
-         (d/datoms (d/db (:conn ctx)) index c1 c2 c3))
+         (dl/datoms (dl/db (:conn ctx)) index c1 c2 c3))
 
        (datoms-since-tx-id
-         [_ tx-id]
-         (let [t (d/tx->t tx-id)]
-           (mapcat :data (d/tx-range (d/log (:conn ctx)) (inc t) nil))))
+         [_ _tx-id]
+         (throw (ex-info "datoms-since-tx-id not supported by Datalevin" {}))))
 
-       (with [_ db tx]
-         (d/with db tx))
+     (defrecord DatomicSource
+         [ctx]
 
-       (get-db [_]
-         (d/db (:conn ctx))))
+         DataSource
+
+         (transact
+           [_this tx-data]
+           (let [{:keys [tx-data] :as res} @(d/transact (:conn ctx) tx-data)]
+             (cond-> res
+               (seq tx-data) (assoc :tx-id (:tx (first tx-data))))))
+
+         (datoms
+           [_this index]
+           (d/datoms (d/db (:conn ctx)) index))
+
+         (datoms
+           [_this index c1]
+           (d/datoms (d/db (:conn ctx)) index c1))
+
+         (datoms
+           [_this index c1 c2]
+           (d/datoms (d/db (:conn ctx)) index c1 c2))
+
+         (datoms
+           [_this index c1 c2 c3]
+           (d/datoms (d/db (:conn ctx)) index c1 c2 c3))
+
+         (datoms-since-tx-id
+           [_ tx-id]
+           (let [t (d/tx->t tx-id)]
+             (mapcat :data (d/tx-range (d/log (:conn ctx)) (inc t) nil))))
+
+         (with [_ db tx]
+           (d/with db tx))
+
+         (get-db [_]
+           (d/db (:conn ctx))))
 
      (defn datalevin-source
        [db-conn]
@@ -130,7 +135,12 @@
     (ds/with db tx))
 
   (get-db [_]
-    @(:conn ctx)))
+    @(:conn ctx))
+
+  (datoms-since-tx-id
+    [_ _]
+    #?(:clj (throw (ex-info "datoms-since-tx-id not supported by Datascript" {}))
+       :cljs (throw (js/error "datoms-since-tx-id not supported by Datascript")))))
 
 
 (defn datascript-source

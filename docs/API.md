@@ -33,7 +33,7 @@ Usage:
 Creates a data source from a datomic connection. Can be used to synchronize a circuit with the database.
 
 
-# (ns wizard.circuit)
+# (ns wizard.circuit.core)
 
 #### (transact circuit tx-data)
 
@@ -56,6 +56,12 @@ Usage:
 -> #{[23 "Product name"]
      [45 "Another product name"]}
 ```
+
+#### (sync-data-source circuit data-source)
+
+Applies all datoms transacted since last sync using the data source (currently only datomic supported).
+
+
 
 
 

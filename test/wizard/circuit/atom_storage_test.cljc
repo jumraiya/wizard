@@ -1,4 +1,4 @@
-(ns wizard.circuit-test
+(ns wizard.circuit.atom-storage-test
   (:require [clojure.test :refer [deftest is testing]]
             [caudex.utils :as c.utils]
             #?(:clj [matcher-combinators.test])

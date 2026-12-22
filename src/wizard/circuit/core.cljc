@@ -10,7 +10,7 @@
 
 (defprotocol Circuit
   (transact [this tx-data])
-  (sync [this data-source])
+  (sync-data-source [this data-source])
   (get-last-processed-tx-id [this])
   (get-result [this])
 ;  (with [this tx-data])
@@ -29,18 +29,13 @@
        Circuit
        (transact [_ tx-data]
          (circuit-fn circuit-state tx-data))
-       (sync [this data-source]
+       (sync-data-source [this data-source]
          (loop [datoms (d.src/datoms-since-tx-id
                         data-source (c.state/get-last-processed-tx circuit-state))]
-           (let [to-process (take 1000 datoms)
-                 to-process (if (= :datomic (d.src/get-source-type data-source))
-                              #?(:clj
-                                 (mapv
-                                  (fn [[e a v tx added?]]
-                                    [e (d/ident (d/db (-> data-source :ctx :conn)) a) v tx added?])
-                                  to-process)
-                                 :cljs [])
-                              to-process)]
+           (let [to-process (mapv
+                             (fn [[e a v tx added?]]
+                               [e (d/ident (d/db (-> data-source :ctx :conn)) a) v tx added?])
+                             (take 1000 datoms))]
              (circuit-fn circuit-state to-process)
              (if-let [remaining (seq (drop 1000 datoms))]
                (recur remaining)

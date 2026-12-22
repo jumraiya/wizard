@@ -1,4 +1,4 @@
-(ns wizard.rocksdb.circuit-test
+(ns wizard.circuit.rocksdb-storage-test
   (:require [clojure.test :refer [deftest is]]
             [wizard.core :as w]
             [wizard.circuit.core :as circ]
