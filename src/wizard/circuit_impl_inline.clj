@@ -227,7 +227,8 @@
              (reduce
               #(z/add-row %1 %2)
               (wizard.circuit.state/getv ~state-var ~tx-var '~input-1)
-              (wizard.circuit.state/getv ~state-var ~tx-var '~input-2))))))
+              (wizard.circuit.state/getv ~state-var ~tx-var '~input-2)))
+      :aggregate `(fns/aggregate ~state-var ~tx-var '~op-id '~(:args op) '~input-1 '~input-2))))
 
 
 (defn- group-consecutive-joins

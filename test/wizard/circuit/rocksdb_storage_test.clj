@@ -21,10 +21,10 @@
                                      :rules rules
                                      :storage-type :wizard.storage/rocksdb})]
       (reduce
-         (fn [circuit {:keys [tx output]}]
-           (let [res (circ/transact circuit tx)]
-             (when output
-               (is (= res output)))
-             circuit))
-         circuit
-         data))))
+       (fn [circuit {:keys [tx output]}]
+         (let [res (circ/transact circuit tx)]
+           (when output
+             (is (= res output)))
+           circuit))
+       circuit
+       data))))

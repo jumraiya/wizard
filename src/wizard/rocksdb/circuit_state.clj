@@ -18,15 +18,22 @@
      OpStateRef)))
 
 
-(defn- get-op-state
-  [ctx tx op-id]
-  (let [base (when (contains? (:col-handles ctx) op-id)
-               (into (sset/sorted-set)
-                     (map (fn [[k v]] (zs/->ZSetVecEntry k v)))
-                     (rocksdb/get-all ctx op-id)))]
-    (if (contains? (:deltas tx) op-id)
-      (st/merge-delta base (get-in tx [:deltas op-id]))
-      base)))
+(defn- get-op-state [ctx tx op-id]
+  (let [v (or (clojure.core/get tx op-id) (sset/sorted-set))]
+    (if (instance? OpStateRef v)
+      (or (when (contains? (:col-handles ctx) (name (:ref-op-id v)))
+            (into (sset/sorted-set)
+                  (map (fn [[k v]] (zs/->ZSetVecEntry k v)))
+                  (rocksdb/get-all ctx (:ref-op-id v))))
+          (sset/sorted-set))
+      (let [base (or (when (contains? (:col-handles ctx) (name op-id))
+                       (into (sset/sorted-set)
+                             (map (fn [[k v]] (zs/->ZSetVecEntry k v)))
+                             (rocksdb/get-all ctx op-id)))
+                     v)]
+        (if (contains? (:deltas tx) op-id)
+          (st/merge-delta base (get-in tx [:deltas op-id]))
+          base)))))
 
 
 (defrecord RocksDBState
@@ -44,10 +51,7 @@
 
   (getv
     [_this tx op-id]
-    (let [v (clojure.core/get tx op-id)]
-      (if (instance? OpStateRef v)
-        (get-op-state ctx tx (:ref-op-id v))
-        v)))
+    (get-op-state ctx tx op-id))
 
   (slice
     [_this op-id lookup-key]

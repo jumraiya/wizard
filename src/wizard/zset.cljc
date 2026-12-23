@@ -38,8 +38,8 @@
              (compareTo [this row]
                         (compare-zset-entries this row))]
       :cljs [IComparable
-             (-compare [_this row]
-                       (compare tuple (:tuple row)))]))
+             (-compare [this row]
+                       (compare-zset-entries this row))]))
 
 (defn mk-zset-entry [tuple wt]
   (->ZSetVecEntry tuple wt))
