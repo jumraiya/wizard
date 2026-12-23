@@ -9,10 +9,13 @@
 
 ;; ---- LMDB plumbing ----
 
-(defn- ->direct-buf ^ByteBuffer [^bytes bs]
-  (doto (ByteBuffer/allocateDirect (alength bs))
-    (.put bs)
-    (.flip)))
+(defn- ->direct-buf ^ByteBuffer
+  ([^bytes bs]
+   (->direct-buf bs (alength bs)))
+  ([^bytes bs ^long len]
+   (doto (ByteBuffer/allocateDirect len)
+     (.put bs)
+     (.flip))))
 
 (defn- buf->bytes ^bytes [^ByteBuffer buf]
   (let [bs (byte-array (.remaining buf))]
@@ -43,7 +46,7 @@
   "Store key-vec → boolean val within an existing transaction."
   [{:keys [^Dbi db]} ^Txn txn key-vec val]
   (let [key-buf (->direct-buf (encode key-vec))
-        val-buf (->direct-buf (encode-val val))]
+        val-buf (apply ->direct-buf (encode-val val))]
     (.put db txn key-buf val-buf (make-array PutFlags 0))))
 
 (defn get-val-txn
