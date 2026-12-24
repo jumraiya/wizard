@@ -144,40 +144,38 @@
 
   (commit
     [this tx]
-    (let [start (System/nanoTime)]
-      (swap! state
-             (fn [state]
-               (cond-> (reduce
-                        (fn [state [k v]]
-                          (if (= k :deltas)
-                            (reduce
-                             #(assoc %1 (key %2) (getv* state tx (key %2)))
-                             state
-                             v)
-                            state))
-                        state
-                        tx)
-                 :always
-                 (update :view
-                         (fn [view]
-                           (persistent!
-                            (reduce
-                             #(if (sset/lookup %1 (:tuple %2))
-                                (if (false? (:wt %2))
-                                  (disj! %1 (:tuple %2))
-                                  %1)
-                                (if (true? (:wt %2))
-                                  (conj! %1 (:tuple %2))
-                                  %1))
-                             (transient view)
-                             (get tx (:output-op state))))))
-                 :always
-                 (assoc :last-processed-tx (some-> tx :tx-data last (nth 3)))
-                 (:checkpoint-enabled? state)
-                 (update :tx-since-checkpoint
-                         conj (assoc-in tx [:deltas :view]
-                                        (-> state :output-op tx))))))
-      (prn "commit ms" (/ (- (System/nanoTime) start) 1e6)))
+    (swap! state
+           (fn [state]
+             (cond-> (reduce
+                      (fn [state [k v]]
+                        (if (= k :deltas)
+                          (reduce
+                           #(assoc %1 (key %2) (getv* state tx (key %2)))
+                           state
+                           v)
+                          state))
+                      state
+                      tx)
+               :always
+               (update :view
+                       (fn [view]
+                         (persistent!
+                          (reduce
+                           #(if (sset/lookup %1 (:tuple %2))
+                              (if (false? (:wt %2))
+                                (disj! %1 (:tuple %2))
+                                %1)
+                              (if (true? (:wt %2))
+                                (conj! %1 (:tuple %2))
+                                %1))
+                           (transient view)
+                           (get tx (:output-op state))))))
+               :always
+               (assoc :last-processed-tx (some-> tx :tx-data last (nth 3)))
+               (:checkpoint-enabled? state)
+               (update :tx-since-checkpoint
+                       conj (assoc-in tx [:deltas :view]
+                                      (-> state :output-op tx))))))
     nil)
 
   (get-result
