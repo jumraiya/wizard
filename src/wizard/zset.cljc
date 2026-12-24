@@ -83,11 +83,7 @@
        ([zset]
         (persistent! zset)))
      (transient this)
-     zset)
-    #_(reduce
-       add-row
-       this
-       zset)))
+     zset)))
 
 
 

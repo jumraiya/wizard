@@ -35,6 +35,12 @@
     "Saves the current state into storage")
 
   (get-result [this])
+
+  (get-result-range [this from to])
+
+  (get-result-count [this])
+
+  (get-result-index-range [this start end])
   
   (get-last-processed-tx [this])
 
@@ -59,13 +65,16 @@
   (close [this]))
 
 (defn- atom-slice
-  [state tx op-id lookup-key]
-  (let [entry (zs/->ZSetVecEntry (vec (butlast lookup-key)) (last lookup-key))]
-    (into (sset/sorted-set)
-          (sset/slice
-           (or (getv state tx op-id)
-               (sset/sorted-set))
-           entry entry))))
+  ([state tx op-id from]
+   (atom-slice state tx op-id from from))
+  ([state tx op-id from to]
+   (let [start (zs/->ZSetVecEntry (vec (butlast from)) (last from))
+         end (zs/->ZSetVecEntry (vec (butlast to)) (last to))]
+     (into (sset/sorted-set)
+           (sset/slice
+            (or (getv state tx op-id)
+                (sset/sorted-set))
+            start end)))))
 
 
 (defrecord OpStateRef
@@ -90,20 +99,6 @@
         (zs/add-zset (clojure.core/get state op-id) (get-in tx [:deltas op-id]))
         :else v))))
 
-(defn- slice* [this tx op-id lookup-key]
-  (let [op-id' (if (instance? OpStateRef (get tx op-id))
-                 (:ref-op-id (get tx op-id))
-                 op-id)
-        base (atom-slice this tx op-id lookup-key)
-        ;; deltas (when (and (contains? (:deltas tx) op-id') (= op-id op-id'))
-        ;;          (into (sset/sorted-set)
-        ;;                (sset/slice (get-in tx [:deltas op-id'])
-        ;;                            lookup-key lookup-key)))
-        ]
-    base
-    #_(if (seq deltas)
-        (merge-delta base deltas)
-        base)))
 
 (defrecord AtomCircuitState
            [^clojure.lang.Atom state res-keys]
@@ -122,7 +117,7 @@
 
   (slice
     [this tx op-id lookup-key]
-    (slice* this tx op-id lookup-key))
+    (atom-slice this tx op-id lookup-key))
 
   (put
     [_ tx op-id zset]
@@ -132,7 +127,6 @@
       (assoc tx op-id zset)))
 
   (add [_ tx op-id delta]
-
     (-> tx
         (assoc-in [:deltas op-id] delta)
         (update :integrated
@@ -184,6 +178,23 @@
      (:view @state)
       res-keys (mapv #(zipmap res-keys %))))
 
+  (get-result-range
+    [_this from-key to-key]
+    (let [view (:view @state)]
+      (if (empty? view)
+        view
+        (let [len (count (first view))
+              pad (fn [k] (into k (repeat (- len (count k)) :*)))]
+          (sset/slice view (pad from-key) (pad to-key))))))
+
+  (get-result-count
+    [_]
+    (count (:view @state)))
+
+  (get-result-index-range [_ start end]
+    (subvec (into [] (:view @state)) start end))
+
+  
   (get-last-processed-tx
     [_]
     (:last-processed-tx @state))

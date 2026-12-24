@@ -133,6 +133,94 @@
         (.next it)))
     (persistent! res)))
 
+
+(defn- prefix-up-to-wildcard
+  "Drops everything from the first :* on. The encoding has no wildcard - :* is an
+  ordinary keyword, and keywords sort after strings - but \"the rest is
+  unconstrained\" is exactly what a shorter byte prefix already means."
+  [k]
+  (vec (take-while #(not= :* %) k)))
+
+(defn prefix-range-slice
+  [{:keys [db col-handles]} start-prefix end-prefix & [col-name]]
+  (let [^bytes start-prefix-bytes (codec/encode (prefix-up-to-wildcard start-prefix))
+        end-prefix (prefix-up-to-wildcard end-prefix)
+        lower-bound (Slice. start-prefix-bytes)
+        upper-bound (when (seq end-prefix)
+                      (get-prefix-upper-bound (codec/encode end-prefix)))
+        read-opts (doto (ReadOptions.)
+                    (.setIterateLowerBound lower-bound))
+        res (transient [])]
+    (try
+      (when upper-bound
+        (.setIterateUpperBound read-opts ^Slice upper-bound))
+      (with-open [^RocksIterator it
+                  (if col-name
+                    (.newIterator ^RocksDB db
+                                  ^ColumnFamilyHandle (get col-handles (name col-name))
+                                  read-opts)
+                    (.newIterator ^RocksDB db read-opts))]
+        (.seek it start-prefix-bytes)
+        (while (.isValid it)
+          (conj! res
+                 [(codec/decode (.key it))
+                  (first (codec/decode (.value it)))])
+          (.next it)))
+      (persistent! res)
+      (finally
+        (.close lower-bound)
+        (some-> ^Slice upper-bound .close)
+        (.close read-opts)))))
+
+
+
+
+(defn- new-iterator
+  ^RocksIterator [{:keys [db col-handles]} ^ReadOptions read-opts col-name]
+  (if col-name
+    (.newIterator ^RocksDB db
+                  ^ColumnFamilyHandle (get col-handles (name col-name))
+                  read-opts)
+    (.newIterator ^RocksDB db read-opts)))
+
+
+(defn count-keys
+  "Counts the keys in a column family. RocksDB can only estimate a key count
+  without a scan, so an exact one has to walk them - but nothing is decoded."
+  [ctx & [col-name]]
+  (with-open [^ReadOptions read-opts (ReadOptions.)
+              ^RocksIterator it (new-iterator ctx read-opts col-name)]
+    (.seekToFirst it)
+    (loop [n 0]
+      (if (.isValid it)
+        (do (.next it)
+            (recur (inc n)))
+        n))))
+
+
+(defn index-range-slice
+  "The entries at indices [start, end) in key order. Keys before start are
+  stepped over without decoding, and the scan stops at end rather than reading
+  the rest of the column family."
+  [ctx start end & [col-name]]
+  (let [res (transient [])]
+    (with-open [^ReadOptions read-opts (ReadOptions.)
+                ^RocksIterator it (new-iterator ctx read-opts col-name)]
+      (.seekToFirst it)
+      (loop [i 0]
+        (when (and (.isValid it) (< i start))
+          (.next it)
+          (recur (inc i))))
+      (loop [i start]
+        (when (and (.isValid it) (< i end))
+          (conj! res
+                 [(codec/decode (.key it))
+                  (first (codec/decode (.value it)))])
+          (.next it)
+          (recur (inc i)))))
+    (persistent! res)))
+
+
 (defn get-all
   [{:keys [db col-handles]} & [col-name]]
   (let [res (transient [])]
