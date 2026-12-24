@@ -18,15 +18,22 @@
      OpStateRef)))
 
 
-(defn- get-op-state
-  [ctx tx op-id]
-  (let [base (when (contains? (:col-handles ctx) op-id)
-               (into (sset/sorted-set)
-                     (map (fn [[k v]] (zs/->ZSetVecEntry k v)))
-                     (rocksdb/get-all ctx op-id)))]
-    (if (contains? (:deltas tx) op-id)
-      (st/merge-delta base (get-in tx [:deltas op-id]))
-      base)))
+(defn- get-op-state [ctx tx op-id]
+  (let [v (or (clojure.core/get tx op-id) (sset/sorted-set))]
+    (if (instance? OpStateRef v)
+      (or (when (contains? (:col-handles ctx) (name (:ref-op-id v)))
+            (into (sset/sorted-set)
+                  (map (fn [[k v]] (zs/->ZSetVecEntry k v)))
+                  (rocksdb/get-all ctx (:ref-op-id v))))
+          (sset/sorted-set))
+      (let [base (or (when (contains? (:col-handles ctx) (name op-id))
+                       (into (sset/sorted-set)
+                             (map (fn [[k v]] (zs/->ZSetVecEntry k v)))
+                             (rocksdb/get-all ctx op-id)))
+                     v)]
+        (if (contains? (:deltas tx) op-id)
+          (st/merge-delta base (get-in tx [:deltas op-id]))
+          base)))))
 
 
 (defrecord RocksDBState
@@ -44,10 +51,7 @@
 
   (getv
     [_this tx op-id]
-    (let [v (clojure.core/get tx op-id)]
-      (if (instance? OpStateRef v)
-        (get-op-state ctx tx (:ref-op-id v))
-        v)))
+    (get-op-state ctx tx op-id))
 
   (slice
     [_this op-id lookup-key]
@@ -83,21 +87,21 @@
   (add [_ tx op-id delta] (assoc-in tx [:deltas op-id] delta))
 
   (set-query [_ query]
-    (rocksdb/put ctx [:query] (str query)))
+    (rocksdb/put ctx [:query] (str query) :meta))
 
   (get-query [_]
-    (read-string (str (rocksdb/getv ctx [:query]))))
+    (read-string (str (rocksdb/getv ctx [:query] :meta))))
 
   (store-fn-sha [_ sha]
-    (if (some? (rocksdb/getv ctx [:fn-sha]))
+    (if (some? (rocksdb/getv ctx [:fn-sha] :meta))
       (throw (Exception. "Function SHA already set!"))
       (let [sha (.encodeToString
                  (Base64/getEncoder)
                  sha)]
-        (rocksdb/put ctx [:fn-sha] sha))))
+        (rocksdb/put ctx [:fn-sha] sha :meta))))
 
   (get-fn-sha [_]
-    (when-let [sha (rocksdb/getv ctx [:fn-sha])]
+    (when-let [sha (rocksdb/getv ctx [:fn-sha] :meta)]
       (.decode (java.util.Base64/getDecoder)
                sha)))
 
@@ -122,62 +126,50 @@
                         {:puts [] :dels []}
                         delta)]))
                    {}
-                   (:deltas tx))
-          batch-update (when (:debug? opts)
-                         (reduce
-                          (fn [b [op-id data]]
-                            (if (and (contains? (:col-handles ctx) (name op-id))
-                                     (not (contains? (:deltas tx) op-id)))
-                              (let [ref-state (when (instance? OpStateRef data)
-                                                (into []
-                                                      (map (fn [[k v]] (zs/->ZSetVecEntry k v)))
-                                                      (rocksdb/get-all ctx (:ref-op-id data))))
-                                    new (into {} (map
-                                                  #(vector (:tuple %) (:wt %)))
-                                              (if ref-state
-                                                ref-state
-                                                data))
-                                    old  (into {} (rocksdb/get-all ctx op-id))]
-                                (reduce
-                                 (fn [b [k]]
-                                   (if (not (contains? new k))
-                                     (update-in b [op-id :dels] #(conj (or % []) k))
-                                     b))
-                                 (assoc-in b [op-id :puts] new)
-                                 old))
-                              b))
-                          {}
-                          tx))]
+                   (:deltas tx))]
       (rocksdb/batch-update-cols
-       ctx (conj commits
-                 (let [tx-id (some-> tx :tx-data last (nth 3))]
-                   [:default
-                    (cond->
-                     (reduce
-                      (fn [batch row]
-                        (let [cur-wt (rocksdb/getv ctx (:tuple row) :default)]
-                          (cond
-                            (nil? cur-wt) (update batch :puts #(conj %  [(:tuple row) true]))
-                            (not= cur-wt (:wt row)) (update batch :dels #(conj % (:tuple row))))))
-                      {:puts [] :dels []}
-                      (get tx (:output-op opts)))
-                      tx-id (update :puts #(conj %  [[:last-processed-tx] tx-id])))])))
-
-      (when batch-update
-        (rocksdb/batch-update-cols ctx batch-update))))
+       ctx
+       (let [tx-id (some-> tx :tx-data last (nth 3))]
+         (cond-> commits
+           :always
+           (conj
+            [:default
+             (reduce
+              (fn [batch row]
+                (let [cur-wt (rocksdb/getv ctx (:tuple row) :default)]
+                  (cond
+                    (nil? cur-wt) (update batch :puts #(conj %  [(:tuple row) true]))
+                    (not= cur-wt (:wt row)) (update batch :dels #(conj % (:tuple row))))))
+              {:puts [] :dels []}
+              (get tx (:output-op opts)))])
+           tx-id
+           (conj [:meta {:puts [[[:last-processed-tx] tx-id]]}]))))))
 
   (get-result
     [_this]
     (into []
-          (comp (map first)
-                (remove #(#{[:last-processed-tx]
-                            [:query]
-                            [:fn-sha]} %)))
+          (map first)
           (rocksdb/get-all ctx :default)))
+
+  (get-result-range
+    [_ from to]
+    (into (sset/sorted-set)
+          (map first)
+          (rocksdb/prefix-range-slice ctx from to :default)))
+
+  (get-result-count
+    [_]
+    (rocksdb/count-keys ctx :default))
+
+  (get-result-index-range
+    [_ start end]
+    (into []
+          (map first)
+          (rocksdb/index-range-slice ctx start end :default)))
 
   (get-last-processed-tx
     [_]
-    (rocksdb/getv ctx [:last-processed-tx] :default))
+    (rocksdb/getv ctx [:last-processed-tx] :meta))
 
   (close
     [_]
@@ -187,14 +179,14 @@
 (defn rocksdb-state
   [dir circuit & [opts]]
   (let [last-op (last (c.utils/topsort-circuit circuit))
-        cols (into []
+        cols (into [{:col-name :meta}]
                    (comp
-                     (filter
-                       #(and (c.utils/is-op? %)
-                             (if (:debug? opts)
-                               true
-                               (= :integrate (dbsp/-get-op-type %)))))
-                     (map #(hash-map :col-name (dbsp/-get-id %))))
+                    (filter
+                     #(and (c.utils/is-op? %)
+                           (if (:debug? opts)
+                             true
+                             (= :integrate (dbsp/-get-op-type %)))))
+                    (map #(hash-map :col-name (dbsp/-get-id %))))
                    (g/nodes circuit))
         ;; block-cache (LRUCache. (* 2 1024 1024 1024))
         table-conf (when (:initializing? opts)

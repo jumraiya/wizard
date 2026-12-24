@@ -218,4 +218,21 @@
                  [6 :attr-4 1 123 true]]
             :output #{[5 0 1 6 true]
                       [8 0 0 :none true]}}]
-    :case "test-not-join-multiple-sources"}])
+    :case "test-not-join-multiple-sources"}
+   {:query '[:find ?g (count ?e)
+             :where
+             [?e :group ?g]]
+    :data [{:tx [[1 :group :a 123 true]
+                 [2 :group :a 123 true]
+                 [3 :group :b 123 true]]
+            :output #{[:a 2 true]
+                      [:b 1 true]}}
+           ;; a fourth member moves group :a from 2 to 3, leaving :b alone
+           {:tx [[4 :group :a 124 true]]
+            :output #{[:a 2 false]
+                      [:a 3 true]}}
+           ;; retracting a member moves it back down again
+           {:tx [[1 :group :a 125 false]]
+            :output #{[:a 3 false]
+                      [:a 2 true]}}]
+    :case "test-aggregate-count"}])

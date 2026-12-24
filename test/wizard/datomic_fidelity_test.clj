@@ -10,6 +10,7 @@
    [clojure.test :refer [deftest is testing]]
    [datomic.api :as d]
    [wizard.circuit.core :as circuit]
+   [wizard.circuit.state :as c.state]
    [wizard.core :as core])
   (:import
    (java.nio.file
@@ -58,10 +59,18 @@
     (d/q query db rules)
     (d/q query db)))
 
-(defn check-fidelity
-  "Replays txes against a fresh datomic db and against a circuit built for
-  query, comparing both result sets after each transaction."
-  [{:keys [case query rules txes]}]
+(def storage-types
+  [:wizard.storage/atom
+   :wizard.storage/rocksdb])
+
+(defn- check-storage
+  "Replays txes against a fresh datomic db and against a circuit on one storage
+  backend, comparing both result sets after each transaction.
+
+  Both sides are normalised to a plain set: d/q answers a non-aggregate query
+  with a set but an aggregate one with a vector, and the circuit's view is a
+  sorted set, none of which compare equal to each other by value."
+  [storage {:keys [case query rules txes]}]
   (let [uri (str "datomic:mem://fidelity-" (UUID/randomUUID))]
     (try
       (d/create-database uri)
@@ -69,17 +78,28 @@
         @(d/transact conn schema)
         (let [circuit (core/create-circuit {:id case
                                             :directory (temp-dir)
-                                            :storage-type :wizard.storage/atom
+                                            :storage-type storage
                                             :query query
                                             :rules rules})]
-          (doseq [[i tx] (map-indexed vector txes)]
-            (let [{:keys [db-after tx-data]} @(d/transact conn tx)]
-              (circuit/transact circuit (->circuit-datoms db-after tx-data))
-              (testing (str "after tx " i)
-                (is (= (query-source query rules db-after)
-                       (set (circuit/get-result circuit)))))))))
+          (try
+            (doseq [[i tx] (map-indexed vector txes)]
+              (let [{:keys [db-after tx-data]} @(d/transact conn tx)]
+                (circuit/transact circuit (->circuit-datoms db-after tx-data))
+                (testing (str "after tx " i)
+                  (is (= (into #{} (query-source query rules db-after))
+                         (into #{} (circuit/get-result circuit)))))))
+            (finally
+              (c.state/close (:circuit-state circuit))))))
       (finally
         (d/delete-database uri)))))
+
+(defn check-fidelity
+  "Checks a case against every storage backend, so a divergence that only shows
+  up on durable storage is not missed."
+  [case-map]
+  (doseq [storage storage-types]
+    (testing (name storage)
+      (check-storage storage case-map))))
 
 (deftest join-with-predicate-fidelity
   (check-fidelity
@@ -271,3 +291,44 @@
            ;; dee joining acme keeps cy in via the other inner branch
            [[:db/add [:person/name "dee"] :person/employer [:company/name "acme"]]
             [:db/add [:person/name "dee"] :person/age 30]]]}))
+
+(deftest aggregate-fidelity
+  (check-fidelity
+   {:case "aggregate-count"
+    ;; headcount per company: groups appear, grow, shrink, and disappear
+    :query '[:find ?c (count ?p)
+             :where
+             [?p :person/employer ?c]]
+    :txes [[{:db/id "acme" :company/name "acme"}
+            {:db/id "ada" :person/name "ada" :person/employer "acme"}
+            {:db/id "bob" :person/name "bob" :person/employer "acme"}]
+           ;; a second company forms its own group
+           [{:db/id "globex" :company/name "globex"}
+            {:db/id "cy" :person/name "cy" :person/employer "globex"}]
+           ;; acme drops to one, globex is untouched
+           [[:db/retract [:person/name "ada"] :person/employer [:company/name "acme"]]]
+           ;; globex loses its only member, so the group disappears entirely
+           [[:db/retract [:person/name "cy"] :person/employer [:company/name "globex"]]]
+           ;; and comes back
+           [[:db/add [:person/name "cy"] :person/employer [:company/name "globex"]]]]}))
+
+(deftest aggregate-max-fidelity
+  (check-fidelity
+   {:case "aggregate-max"
+    :query '[:find ?c (max ?age)
+             :where
+             [?p :person/employer ?c]
+             [?p :person/age ?age]]
+    :txes [[{:db/id "acme" :company/name "acme"}
+            {:db/id "ada" :person/name "ada" :person/age 36 :person/employer "acme"}
+            {:db/id "bob" :person/name "bob" :person/age 22 :person/employer "acme"}]
+           ;; a younger hire does not move the maximum
+           [{:db/id "kid" :person/name "kid" :person/age 19
+             :person/employer [:company/name "acme"]}]
+           ;; an older one does
+           [{:db/id "dee" :person/name "dee" :person/age 51
+             :person/employer [:company/name "acme"]}]
+           ;; losing the oldest moves it back down
+           [[:db/retract [:person/name "dee"] :person/employer [:company/name "acme"]]]
+           ;; an age change moves it without any membership change
+           [[:db/add [:person/name "ada"] :person/age 60]]]}))

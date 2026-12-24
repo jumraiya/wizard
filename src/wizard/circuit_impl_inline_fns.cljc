@@ -1,6 +1,8 @@
 (ns wizard.circuit-impl-inline-fns
   (:require [wizard.zset :as z]
-            [wizard.circuit.state]))
+            [wizard.circuit.state]
+            [caudex.utils :as c.utils]
+            [org.replikativ.persistent-sorted-set :as sset]))
 
 (defn integrate [state tx op-id input-1 join-zset]
   (wizard.circuit.state/add state tx op-id
@@ -32,3 +34,27 @@
               (wizard.circuit.state/slice state tx integrated-id lookup-key)))))
    join-zset
    (wizard.circuit.state/getv state tx other-id)))
+
+(defn aggregate [state tx op-id aggregate-def input-1 input-2]
+  (let [new-agg (into (sset/sorted-set)
+                      (comp
+                       (map :tuple)
+                       (c.utils/aggregate-zset aggregate-def)
+                       (map #(z/->ZSetVecEntry % true)))
+                      (wizard.circuit.state/getv state tx input-1))
+        prev-agg (into (sset/sorted-set)
+                       (comp
+                        (map :tuple)
+                        (c.utils/aggregate-zset aggregate-def)
+                        (map #(z/->ZSetVecEntry % true)))
+                       (wizard.circuit.state/getv state tx input-2))]
+    (wizard.circuit.state/put state tx op-id
+                              (-> (sset/sorted-set)
+                                  (into
+                                   (comp
+                                    (remove #(sset/lookup new-agg %))
+                                    (map #(z/->ZSetVecEntry (:tuple %) false)))
+                                   prev-agg)
+                                  (into
+                                   (remove #(sset/lookup prev-agg %))
+                                   new-agg)))))

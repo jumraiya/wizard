@@ -77,7 +77,7 @@
 (defn encode-val ^bytes [v]
   (cond
     (boolean? v)
-    (byte-array [type-boolean (if v val-true val-false)])
+    [(byte-array [type-boolean (if v val-true val-false)]) 2]
 
     (int? v)
     (let [n   (long v)
@@ -85,21 +85,21 @@
           ba  (byte-array 9)]
       (aset-byte ba 0 (if (neg? n) type-long-neg type-long-pos))
       (System/arraycopy lb 0 ba 1 8)
-      ba)
+      [ba 9])
 
     (instance? Float v)
     (let [fb (float->bytes v)
           ba (byte-array 5)]
       (aset-byte ba 0 type-float)
       (System/arraycopy fb 0 ba 1 4)
-      ba)
+      [ba 5])
 
     (float? v)
     (let [db (double->bytes (double v))
           ba (byte-array 9)]
       (aset-byte ba 0 type-double)
       (System/arraycopy db 0 ba 1 8)
-      ba)
+      [ba 9])
 
     (string? v)
     (let [sb (.getBytes ^String v StandardCharsets/UTF_8)
@@ -108,7 +108,7 @@
       (aset-byte ba 0 type-string)
       (System/arraycopy sb 0 ba 1 n)
       (aset-byte ba (inc n) separator)
-      ba)
+      [ba (+ 2 n)])
 
     (keyword? v)
     (let [sb (.getBytes ^String (kw-sym-str v) StandardCharsets/UTF_8)
@@ -117,7 +117,7 @@
       (aset-byte ba 0 type-keyword)
       (System/arraycopy sb 0 ba 1 n)
       (aset-byte ba (inc n) separator)
-      ba)
+      [ba (+ 2 n)])
 
     (symbol? v)
     (let [sb (.getBytes ^String (kw-sym-str v) StandardCharsets/UTF_8)
@@ -126,7 +126,7 @@
       (aset-byte ba 0 type-symbol)
       (System/arraycopy sb 0 ba 1 n)
       (aset-byte ba (inc n) separator)
-      ba)
+      [ba (+ 2 n)])
 
     :else
     (throw (ex-info "Unsupported type for LMDB encoding"
@@ -143,13 +143,12 @@
   encode([v1 v2 v3 …]), so prefix-search works naturally."
   ^bytes [v]
   (let [parts (mapv encode-val v)
-        total (transduce (map alength) + 0 parts)
+        total (transduce (map second) + 0 parts)
         ba    (byte-array total)]
     (loop [parts parts pos 0]
       (if (empty? parts)
         ba
-        (let [p (first parts)
-              n (alength p)]
+        (let [[p n] (first parts)]
           (System/arraycopy p 0 ba pos n)
           (recur (rest parts) (+ pos n)))))))
 
