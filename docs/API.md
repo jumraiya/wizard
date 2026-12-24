@@ -17,6 +17,21 @@ Usage:
                                       [(< ?count 100)]]})
 ```
 
+#### (create-temp-circuit input)
+
+Creates an in memory circuit with the state stored in an atom, useful for testing
+        Usage: 
+		```clojure
+		(wizard.core/create-temp-circuit 
+		   {:initialize? true ;; optional
+            :data-source (wizard.data-source/datomic-source conn) ;; optional
+            :query '[:find ?product ?name
+                     :where
+                     [?product :product/name ?name]
+                     [?product :product/count ?count]
+                     [(< ?count 100)]]})
+         ```
+
 
 #### (load-circuit input)
 Loads an existing circuit given a location. 

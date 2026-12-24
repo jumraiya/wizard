@@ -113,5 +113,27 @@
            (if data-source
              (circuit/initialize circuit data-source)
              (throw (ex-info "No data source provided for initialization" {}))))
+         circuit))
+
+     (defn create-temp-circuit
+       "Creates an in memory circuit with the state stored in an atom, useful for testing
+        Usage: (wizard.core/create-temp-circuit {:initialize? true ;; optional
+                                                 :data-source (wizard.data-source/datomic-source conn) ;; optional
+                                                 :query '[:find ?product ?name
+                                                          :where
+                                                          [?product :product/name ?name]
+                                                          [?product :product/count ?count]
+                                                          [(< ?count 100)]]})"
+       [{:keys! [query] :keys [initialize? data-source rules]}]
+       (let [circuit-graph (c/build-circuit query rules)
+             circuit-fn (eval
+                         (walk/macroexpand-all
+                          (list `impl/reify-circuit circuit-graph)))
+             circuit-state (c.state/atom-state circuit-graph)
+             circuit (circuit/->CircuitImpl circuit-fn circuit-state)]
+         (when (true? initialize?)
+           (if data-source
+             (circuit/initialize circuit data-source)
+             (throw (ex-info "No data source provided for initialization" {}))))
          circuit))))
 
