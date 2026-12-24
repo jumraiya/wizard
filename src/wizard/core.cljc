@@ -80,12 +80,14 @@
         Usage: (wizard.core/create-circuit {:id :low-inventory-items
                                             :directory \"/path/to/low-inventory-items\"
                                             :storage-type :wizard.storage/rocksdb
+                                            :initialize? true ;; optional
+                                            :data-source (wizard.data-source/datomic-source conn) ;; optional
                                             :query '[:find ?product ?name
                                                      :where
                                                      [?product :product/name ?name]
                                                      [?product :product/count ?count]
                                                      [(< ?count 100)]]})"
-       [{:keys! [id directory storage-type query] :keys [rules]}]
+       [{:keys! [id directory storage-type query] :keys [initialize? data-source rules]}]
        (let [directory (str (if (str/starts-with? directory "/")
                               ""
                               (str (.getCanonicalPath (io/file "")) "/"))
@@ -103,8 +105,13 @@
              _ (spit circuit-def circuit-fn-body)
              _ (spit (str directory "/manifest.edn") (pr-str manifest))
              _ (spit (str directory "/graph.edn")
-                     (pr-str (c.util/circuit->edn circuit-graph)))]
-         (load-circuit {:directory directory
-                        :initialize {:query query
-                                     :fn-body circuit-fn-body}})))))
+                     (pr-str (c.util/circuit->edn circuit-graph)))
+             circuit (load-circuit {:directory directory
+                                    :initialize {:query query
+                                                 :fn-body circuit-fn-body}})]
+         (when (true? initialize?)
+           (if data-source
+             (circuit/initialize circuit data-source)
+             (throw (ex-info "No data source provided for initialization" {}))))
+         circuit))))
 

@@ -57,9 +57,41 @@ Usage:
      [45 "Another product name"]}
 ```
 
+#### (get-result-range circuit [from] [from to])
+
+Returns range of values in the result set
+`from` and `to` are expressed as tuples, similar to `(d/datoms :eavt 123 ...`
+
+Usage:
+```clojure
+(wizard.circuit/get-result-range low-inventory-items [23] [42])
+-> #{[23 "Product name"]}
+```
+
+#### (get-result-index-range circuit [from] [from to])
+
+Returns range of values in the result set
+`from` and `to` are expressed as integer indexes, same as indexing into a vector
+`from` is inclusive, `to` exclusive
+Useful for pagination.
+
+Usage:
+```clojure
+(wizard.circuit/get-result-index-range low-inventory-items 0 1)
+-> #{[23 "Product name"]}
+```
+
+#### (get-result-count circuit)
+
+Returns total number of rows in the result set
+
 #### (sync-data-source circuit data-source)
 
 Applies all datoms transacted since last sync using the data source (currently only datomic supported).
+
+#### (initialize circuit data-source)
+
+Applies all current datoms in the source to the circuit. This should be run when a new circuit is created and then kept up to date with (transact).
 
 
 
